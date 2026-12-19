@@ -26,20 +26,38 @@ const original = Object.freeze({
 function harness() {
   clock = now;
   const elements = {};
+  const element = () => ({
+    style: {}, value: '', children: [], focus() {}, removeAttribute(name) { delete this[name]; },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; }
+  });
   const context = vm.createContext({
-    Date: FixedDate, currentTrackTicket: 'TEST-TICKET', globalTickets: [], globalGaransi: [], globalUsers: [],
-    document: { getElementById(id) { return elements[id] ||= { style: {} }; } },
-    formatWaktu: value => value || '-',
+    Date: FixedDate, URL, console, navigator: { onLine: true },
+    SUPABASE_URL: 'https://project.supabase.co', TRACKING_ADMIN_DEFAULT_: '6281111111111',
+    currentTrackTicket: 'TEST-TICKET', currentTrackVerificationKey_: 'fixture-tracking-session',
+    trackingPublikSedangMuat_: false, trackingGaransiHtml_: '',
+    globalTickets: [], globalGaransi: [],
+    document: { getElementById(id) { return elements[id] ||= element(); }, createElement: element },
     tetapkanHtmlAman_(element, value) { element.innerHTML = value; }
   });
-  for (const name of ['penitipanGaransi_', 'peringatanPenitipanGaransi_', 'statusGaransiEfektif_', 'terapkanHasilTrackingPublik_', 'tampilkanDataPelacakanKlien']) {
+  const functions = [
+    'hariMengendapWita_', 'penitipanGaransi_', 'peringatanPenitipanGaransi_', 'statusGaransiEfektif_', 'terapkanHasilTrackingPublik_',
+    'tampilkanDataPelacakanKlien', 'parseSafeDate', 'amanTeks_', 'formatWaktuTracking_', 'linkAdminTracking_',
+    'statusPelangganTracking_', 'htmlGaransiTracking_', 'tampilkanBeritaAcaraTracking_', 'aturPesanTracking_',
+    'tampilkanAktivitasTracking_',
+    'pesanGagalTracking_', 'muatUlangTrackingPublik_', 'unduhBeritaAcaraTracking_',
+    'itemGaransi_', 'namaItemGaransiDenganJumlah_', 'statusItemGaransi_',
+    'ringkasanItemGaransi_', 'riwayatKlaimItemGaransi_', 'htmlItemGaransi_'
+  ];
+  if (html.includes('function tampilkanKontakKepalaTeknisiTracking_(')) functions.push('tampilkanKontakKepalaTeknisiTracking_');
+  for (const name of functions) {
     vm.runInContext(extract(html, name), context);
   }
   const ticket = { id_tiket: 'TEST-TICKET', status: 'Selesai', jenis_pekerjaan: 'Contoh pekerjaan', teknisi: 'Contoh teknisi' };
   return { context, render(garansi) {
     const mapped = context.terapkanHasilTrackingPublik_({ tickets: [ticket], garansi });
     context.tampilkanDataPelacakanKlien(mapped);
-    return elements['track-result-section'].innerHTML;
+    return elements['track-warranties']?.innerHTML || '';
   }, elements };
 }
 
@@ -65,6 +83,30 @@ test('unexpired active warranty still shows its claim button', () => {
   assert.match(output, /badge-aktif/);
   assert.match(output, /Klaim via WhatsApp/);
   assert.doesNotMatch(output, /Habis \(Expired\)/);
+});
+
+test('tracking displays saved names and counts from warranty item details', () => {
+  const { render } = harness();
+  const output = render([{ ...original, item_garansi: [{ id: 'ram', nama: 'Memori 16 GB', jumlah: 2, durasi_hari: 7, status: 'Aktif' }] }]);
+  assert.match(output, /Memori 16 GB × 2/);
+});
+
+test('late pickup keeps customer claims open until the surviving item reaches its own expiry', () => {
+  const { render, context } = harness();
+  const start='2026-09-06T12:10:00+08:00',end='2026-10-06T12:10:00+08:00';
+  const output = render([{...original,waktu_siap_diambil:'2026-08-29T10:00:00+08:00',waktu_diambil:start,
+    durasi_hari:30,tanggal_mulai:start,tanggal_habis:end,biaya_penitipan:1000,item_garansi:[
+      {id:'part',nama:'Cartridge',durasi_hari:30,status:'Aktif',tanggal_mulai:start,tanggal_habis:end},
+      {id:'work',nama:'Servis',durasi_hari:7,status:'Hangus (Lewat 7 Hari)'}
+    ]}]);
+  assert.match(output,/1 item aktif · 1 item hangus penitipan/);
+  assert.match(output,/Klaim via WhatsApp/);
+  assert.match(output,/Rp 1\.000/);
+  assert.doesNotMatch(output,/Garansi hangus karena/);
+  clock=end;
+  const expired=context.htmlGaransiTracking_({});
+  assert.doesNotMatch(expired,/Klaim via WhatsApp/);
+  assert.match(expired,/Habis \(Expired\)/);
 });
 
 test('waiting, claimed and no-warranty states keep their meaning', () => {
@@ -95,12 +137,12 @@ test('displayed status changes when an already-loaded warranty expires', () => {
   assert.match(render([{ ...original, tanggal_habis: expiry }]), /Klaim via WhatsApp/);
   clock = '2026-09-07T08:56:02+08:00';
   context.tampilkanDataPelacakanKlien(context.globalTickets[0]);
-  assert.match(elements['track-result-section'].innerHTML, /Habis \(Expired\)/);
-  assert.doesNotMatch(elements['track-result-section'].innerHTML, /Klaim via WhatsApp/);
+  assert.match(elements['track-warranties'].innerHTML, /Habis \(Expired\)/);
+  assert.doesNotMatch(elements['track-warranties'].innerHTML, /Klaim via WhatsApp/);
 });
 
 test('header-style response, mixed warranties and another ticket stay isolated', () => {
-  const { render } = harness();
+  const { render, elements } = harness();
   const output = render([
     { 'ID Garansi': 'EXPIRED', 'Referensi (Tiket/Nota)': 'TEST-TICKET', 'Barang / Jasa': 'Expired item', 'Durasi (Hari)': 7, Status: 'Aktif', 'Tanggal Habis': original.tanggal_habis },
     { ...original, id_garansi: 'ACTIVE', tanggal_habis: '2026-10-01T00:00:00Z' },
@@ -109,6 +151,79 @@ test('header-style response, mixed warranties and another ticket stay isolated',
   assert.match(output, /Habis \(Expired\)/);
   assert.equal((output.match(/Klaim via WhatsApp/g) || []).length, 1);
   assert.doesNotMatch(output, /Must not appear/);
-  assert.match(output, /Status Pekerjaan/);
-  assert.match(output, /Selesai/);
+  assert.equal(elements['track-status-badge'].textContent, 'Selesai');
+});
+
+test('refresh uses Indonesian status and preserves the last result on a service failure', async () => {
+  const { context, elements } = harness();
+  context.ambilTrackingPublik_ = async () => {
+    throw Object.assign(new Error('Unavailable'), { status: 503 });
+  };
+  assert.equal(await context.muatUlangTrackingPublik_('123456'), false);
+  assert.match(elements['track-auth-error'].textContent, /Status tiket gagal dimuat/);
+  let aktivitas;
+  context.ambilTrackingPublik_ = async () => ({
+    trackingToken: 'fixture-tracking-session',
+    tiket: [{
+      id_tiket: 'TEST-TICKET', status: 'Pending', waktu_lapor: '2026-11-12T04:17:00Z',
+      jenis_pekerjaan: 'Perawatan CCTV = Rekaman kadang buram',
+      riwayat_aktivitas: aktivitas,
+      kontak_admin: { phone: '6281111111112', label: 'Admin Raha' }
+    }]
+  });
+  assert.equal(await context.muatUlangTrackingPublik_('123456'), true);
+  assert.equal(elements['track-status-badge'].textContent, 'Ditunda');
+  assert.equal(elements['track-work-title'].textContent, 'Perawatan CCTV');
+  assert.equal(elements['track-work-description'].textContent, 'Rekaman kadang buram');
+  assert.match(elements['track-work-reported'].textContent, /12 November 2026.*12\.17 WITA/);
+  const adminLink = new URL(elements['track-admin-link'].href);
+  assert.equal(adminLink.pathname, '/6281111111112');
+  assert.match(adminLink.searchParams.get('text'), /TEST-TICKET/);
+  assert.equal(elements['track-activity-empty'].hidden, false);
+  assert.equal(elements['track-activity-list'].hidden, true);
+  aktivitas = [
+    { waktu: '10/12/2026, 12.57', status: 'On Progress', catatan: 'Memeriksa <mainboard>\nDan power supply' },
+    { waktu: '09/12/2026, 17.18', status: 'On Progress', catatan: '' }
+  ];
+  assert.equal(await context.muatUlangTrackingPublik_(), true);
+  assert.equal(elements['track-activity-empty'].hidden, true);
+  assert.equal(elements['track-activity-list'].hidden, false);
+  const [latest, first] = elements['track-activity-list'].children;
+  assert.deepEqual(latest.children[0].children.map(child => child.textContent), ['Sedang dikerjakan', aktivitas[0].waktu]);
+  assert.equal(latest.children[1].textContent, aktivitas[0].catatan);
+  assert.equal(first.children.length, 1);
+  const lastLoaded = elements['track-last-loaded'].textContent;
+  context.ambilTrackingPublik_ = async () => { throw new Error('Offline'); };
+  context.navigator.onLine = false;
+  assert.equal(await context.muatUlangTrackingPublik_(), false);
+  assert.match(elements['track-refresh-error'].textContent, /offline/);
+  assert.equal(elements['track-last-loaded'].textContent, lastLoaded);
+  assert.equal(elements['track-status-badge'].textContent, 'Ditunda');
+  assert.equal(elements['track-activity-list'].children[0], latest);
+});
+
+test('document download uses the verified session and keeps its own retry state', async () => {
+  const { context, elements, render } = harness();
+  render([]);
+  assert.match(elements['track-document-hint'].textContent, /belum tersedia/);
+  assert.equal(elements['track-document-form'].hidden, true);
+  context.tampilkanBeritaAcaraTracking_('tersedia', true);
+  const submit = () => context.unduhBeritaAcaraTracking_({ preventDefault() {} });
+  context.kirimPelacakanSupabase_ = async (action, payload) => {
+    assert.equal(action, 'getPublicTicketDocument');
+    assert.equal(payload.trackingToken, 'fixture-tracking-session');
+    assert.deepEqual(Object.keys(payload).sort(), ['trackId', 'trackingToken']);
+    throw Object.assign(new Error('Storage unavailable'), { status: 503 });
+  };
+  await submit();
+  assert.match(elements['track-document-error'].textContent, /gagal disiapkan/);
+  assert.equal(elements['track-result-section'].hidden, false);
+  const signedUrl = 'https://project.supabase.co/storage/v1/object/sign/sla-ticket-documents/test.pdf?token=test';
+  context.kirimPelacakanSupabase_ = async () => ({ url: signedUrl });
+  let download;
+  context.window = { location: { assign(url) { download = url; } } };
+  await submit();
+  assert.equal(download, signedUrl);
+  assert.equal(elements['track-document-error'].hidden, true);
+  assert.match(elements['track-document-feedback'].textContent, /Unduhan dimulai/);
 });

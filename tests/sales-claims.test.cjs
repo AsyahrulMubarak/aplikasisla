@@ -1,3 +1,4 @@
+const { branchSource } = require('../maintenance/legacy/source.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,14 +16,15 @@ function backend(file, user = actor, opts = {}) {
   const calls = [], sent = [], sleeps = [];
   const queue = (opts.events === undefined ? [event] : opts.events).slice();
   let fakeTime = 0;
-  const c = vm.createContext({ console: { error() {}, log() {} },
+  const c = vm.createContext({ fixture: { apiKey: 'test-only' }, console: { error() {}, log() {} },
     Utilities: { sleep: ms => { sleeps.push(ms); fakeTime += ms; } },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: () => 'test-only' }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: key => key === 'CABANG_AKTIF' ? (file === 'code.js' ? 'Kendari' : 'Raha') : 'test-only' }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: text => ({ setMimeType: () => JSON.parse(text) }) }
   });
-  const source = read(file);
+  const source = branchSource(file);
   vm.runInContext(source, c);
-  c.verifikasiSessionToken_ = () => opts.valid !== false;
+  assert.equal(c.cabangDeployment_(), file === 'code.js' ? 'Kendari' : 'Raha');
+  c.verifikasiSessionToken_ = () => opts.valid === false ? null : user;
   c.callSupabaseServiceRole_ = (endpoint, method, payload) => {
     calls.push({ endpoint, method, payload: payload && structuredClone(payload) });
     if (endpoint.startsWith('users?')) {
@@ -39,14 +41,14 @@ function backend(file, user = actor, opts = {}) {
   };
   c.hasilKirimNotifWA_ = (number, message) => { sent.push({ number, message, at: fakeTime }); return { ok: !opts.waFail, pesan: 'gateway-test' }; };
   return { c, calls, sent, sleeps, run(data) {
-    return c.doPost({ postData: { contents: JSON.stringify({ apiKey: vm.runInContext('SECRET_API_KEY', c),
+    return c.doPost({ postData: { contents: JSON.stringify({ apiKey: c.fixture.apiKey,
       user: { Username: user.username_login, SessionToken: 'test-session', Role: 'admin', 'No WA': '089999999999' }, ...data }) } });
   } };
 }
 
 for (const file of ['code.js', 'coderaha.js.txt']) {
   test(`${file}: routes claim actions through the tested module before legacy sheets`, () => {
-    const source = read(file);
+    const source = branchSource(file);
     assert.ok(source.includes(moduleSource));
     assert.equal((source.match(/function prosesKlaimSales_\(/g) || []).length, 1);
     assert.ok(source.indexOf("JSON.stringify(prosesKlaimSales_(data))") < source.indexOf('var otorisasi = otorisasiAction_(data, ss)'));

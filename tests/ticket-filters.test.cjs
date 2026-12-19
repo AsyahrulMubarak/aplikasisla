@@ -13,7 +13,7 @@ function extract(source, name) {
 }
 
 function createHarness() {
-  const context = vm.createContext({ String });
+  const context = vm.createContext({ String, kepalaTeknisiKendariAktif_: () => false });
   for (const name of [
     'statusPoinSudahCair_',
     'normalisasiNoTransaksiNota_',
@@ -34,7 +34,7 @@ test('ticket page exposes status and invoice filters', () => {
   assert.match(html, /<option value="lunas">Nota Lunas<\/option>/);
   assert.match(html, /<option value="belum_lunas">Nota Belum Lunas<\/option>/);
   assert.match(html, /<option value="tidak_berlaku">Nota Tidak Berlaku<\/option>/);
-  assert.match(html, /Tidak ada tiket yang cocok dengan status, nota, periode, atau pencarian terpilih/);
+  assert.match(html, /Tidak ada tiket yang cocok dengan status, nota, grade, periode, atau pencarian terpilih/);
 });
 
 test('ticket status filter recognizes unassigned work without mutating its source', () => {
@@ -100,3 +100,54 @@ test('free transaction matching is exact after trimming and ignores case', () =>
   assert.match(html, /const notaSudahLunas = notaTiketSudahLunas_\(ticket\);/);
 });
 
+test('ticket search matches device brand and serial number within the selected ticket list', () => {
+  const context = createHarness();
+  const search = { value: '' };
+  const container = { innerHTML: '', dataset: {}, querySelectorAll: () => [] };
+  const active = {
+    'ID Tiket': 'TKT-101', 'Klien & Lokasi': 'Klien Uji', 'Jenis Pekerjaan': 'Servis printer',
+    Cabang: 'Kendari', Status: 'Pending', Teknisi: 'Teknisi Uji',
+    'Merek Mesin': 'Epson', 'Serial Number': 'X8K-123456',
+  };
+  const history = { ...active, 'ID Tiket': 'TKT-102', Status: 'Cancel', 'Serial Number': 'Y9M-654321' };
+  const legacy = { ...active, 'ID Tiket': 'TKT-103', 'Jenis Pekerjaan': 'Lanjutan TKT-101', 'Merek Mesin': null, 'Serial Number': '' };
+  const otherBranch = { ...active, 'ID Tiket': 'TKT-104', Cabang: 'Raha' };
+  Object.assign(context, {
+    document: { getElementById: id => ({ 'search-tiket': search, 'ticket-container': container })[id] },
+    globalTickets: [active, history, legacy, otherBranch],
+    globalGaransi: [],
+    currentTicketFilter: 'aktif',
+    cabangAktif: 'Kendari',
+    rolePengguna: () => 'logistik',
+    roleAdalahAdminOperasional_: () => false,
+    penggunaAktif: { Role: 'logistik' },
+    dataSesuaiCabangAktif_: ticket => ticket.Cabang === 'Kendari',
+    perbaruiStatusSLAAktualTiket_: () => {},
+    parseSafeDate: value => new Date(value),
+    formatWaktu: () => '-',
+    bolehVerifikasiPelunasanTiket_: () => false,
+    tombolFollowUpTiket_: () => '',
+    idAman_: id => id,
+    tambahkanHtmlAman_: (element, markup) => { element.innerHTML += markup; },
+  });
+  for (const name of ['dataMasukPeriodeDaftar_', 'renderTickets']) {
+    vm.runInContext(extract(html, name), context);
+  }
+
+  const searchIds = value => {
+    search.value = value;
+    context.renderTickets();
+    return [...container.innerHTML.matchAll(/data-ticket-id="([^"]+)"/g)].map(match => match[1]);
+  };
+
+  assert.deepEqual(searchIds('  ePS  '), ['TKT-101']);
+  assert.deepEqual(searchIds('k-123'), ['TKT-101']);
+  assert.deepEqual(searchIds('   '), ['TKT-103', 'TKT-101']);
+  assert.deepEqual(searchIds('lanjutan'), ['TKT-103']);
+  assert.deepEqual(searchIds('  tkt-101  '), ['TKT-101']);
+
+  context.currentTicketFilter = 'riwayat';
+  assert.deepEqual(searchIds('epson'), ['TKT-102']);
+  assert.deepEqual(searchIds(' y9m-654321 '), ['TKT-102']);
+  assert.deepEqual(searchIds('x8k-123456'), []);
+});

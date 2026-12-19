@@ -9,7 +9,7 @@ function harness(){
  formatWaktu:x=>x,amanTeks_:x=>x,parseSafeDate:x=>new Date(x),tambahkanHtmlAman_:(el,x)=>el.innerHTML+=x,tetapkanHtmlAman_:(el,x)=>el.innerHTML=x,
  tampilkanModalInap:x=>calls.push(x),showToast:(...x)=>calls.push(x),showConfirm:async x=>{calls.push(x);return true;},tanggalIsoSupabase_:x=>new Date(x).toISOString(),
  endpointFilterSupabase_:()=> 'garansi',callSupabase:async(endpoint,method,body)=>{calls.push(body);return [body];},pastikanHasilMutasiSupabase_:()=>{},ambilSemuaData:async()=>{}});
- for(const f of ['hariMengendapWita_','biayaPenitipan_','penitipanGaransi_','peringatanPenitipanGaransi_','statusGaransiEfektif_','scanDendaInap','itemGaransi_','statusItemGaransi_','ringkasanItemGaransi_','riwayatKlaimItemGaransi_','htmlItemGaransi_','bolehRinciItemGaransi_','renderGaransi','aktifkanGaransi'])vm.runInContext(extract(f),c);
+ for(const f of ['hariMengendapWita_','biayaPenitipan_','penitipanGaransi_','peringatanPenitipanGaransi_','statusGaransiEfektif_','scanDendaInap','itemGaransi_','namaItemGaransiDenganJumlah_','statusItemGaransi_','ringkasanItemGaransi_','riwayatKlaimItemGaransi_','htmlItemGaransi_','bolehRinciItemGaransi_','renderGaransi','aktifkanGaransi'])vm.runInContext(extract(f),c);
  return {c,calls,elements};
 }
 const card={'ID Garansi':'GRS-1','Referensi (Tiket/Nota)':'TKT-1',Status:'Masa Tunggu','Durasi (Hari)':30,'Barang / Jasa':'Laptop',Cabang:'Raha'};
@@ -19,6 +19,16 @@ test('seven full days are free; the eighth storage day costs Rp 1,000 and forfei
   const s=c.penitipanGaransi_(card,new Date(new Date(ready).getTime()+offset));assert.equal(s.denda,fee);assert.equal(s.hangus,expired);assert.equal(s.menunggu,true);
  }
  assert.equal(c.penitipanGaransi_({...card,'Referensi (Tiket/Nota)':'UNKNOWN'}).denda,0);
+});
+test('mixed waiting items cross separate WITA deadlines before the next scheduler run',()=>{
+ const {c}=harness();
+ const g={...card,'Waktu Siap Diambil':'2026-10-01T23:30:00+08:00','Item Garansi':[7,14,30,0].map(d=>({durasi_hari:d,status:d?'Masa Tunggu':'Habis (Tanpa Garansi)'}))};
+ for(const [at,hangus,menunggu] of [['2026-10-08T15:59:59Z',0,3],['2026-10-08T16:00:00Z',1,2],['2026-10-15T16:00:00Z',2,1],['2026-10-31T16:00:00Z',3,0]]){
+  const now=new Date(at),summary=c.ringkasanItemGaransi_(g,now);
+  assert.equal(summary.hangus,hangus);assert.equal(summary.menunggu,menunggu);
+  assert.equal(summary.aktif,0);assert.equal(summary.selesai,1);
+  assert.equal(c.penitipanGaransi_(g,now).hangus,menunggu===0);
+ }
 });
 test('pickup freezes the fee and early pickup does not forfeit warranty later',()=>{
  const {c}=harness();

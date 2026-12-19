@@ -7,12 +7,9 @@ function adminKendariUntukKlaim_(user) {
 }
 
 function identitasKlaimSales_(dataUser) {
-  if (!verifikasiSessionToken_(dataUser)) throw new Error('Sesi tidak sah atau telah kedaluwarsa.');
-  var username = String(dataUser.Username || '').trim().toLowerCase().replace(/\s+/g, '');
-  var rows = callSupabaseServiceRole_('users?username_login=eq.' + encodeURIComponent(username) +
-    '&select=username_login,nama_asli,role,hak_akses_cabang&limit=2', 'get', null);
-  if (!Array.isArray(rows) || rows.length !== 1) throw new Error('Profil pengguna tidak ditemukan atau ambigu.');
-  return rows[0];
+  var profil = verifikasiSessionToken_(dataUser);
+  if (!profil) throw new Error('Sesi tidak sah atau telah kedaluwarsa.');
+  return profil;
 }
 
 function prosesKlaimSales_(data) {

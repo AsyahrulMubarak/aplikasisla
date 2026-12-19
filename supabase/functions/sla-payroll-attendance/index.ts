@@ -970,61 +970,6 @@ async function salaryPayments(action,body,u) {
     p_bukti_mime:bukti?.mime??null,p_bukti_base64:bukti?.base64??null
   });
 }
-async function manageProfile(body,u) {
-  const data=body.profil||{}, username=String(data.username||body.usernameTarget||'').trim();
-  if (!/^[A-Za-z0-9._ -]{1,80}$/.test(username)) throw new Error('Username profil tidak valid.');
-  const admin=u.role==='admin'&&u.branch!=='Raha';
-  const own=norm(username)===norm(u.username);
-  if (!admin&&!own) throw new Error('Hanya Manajemen dapat mengubah profil pegawai lain.');
-  if (body.action==='hapusProfil') {
-    if (!admin||own||norm(username)==='admin') throw new Error('Penghapusan profil ditolak.');
-    const old=await rest('users','select=username,hak_akses_cabang&username=eq.'+encode(username)+'&limit=2');
-    if (old.length!==1) throw new Error('Profil tidak ditemukan.');
-    if (u.access!=='Semua'&&branch(old[0].hak_akses_cabang)!==u.branch) throw new Error('Cabang profil tidak sesuai hak akses.');
-    return {status:'sukses',data:await rest('users','username=eq.'+encode(username),'DELETE',undefined,'return=representation')};
-  }
-  const old=await rest('users','select=username,auth_id,role,hak_akses_cabang,gaji_pokok&username=eq.'+encode(username)+'&limit=2');
-  if (old.length>1) throw new Error('Profil tidak unik.');
-  if (body.action==='buatProfil'&&old.length) throw new Error('Username sudah digunakan.');
-  if (body.action==='ubahProfil'&&!old.length) throw new Error('Profil tidak ditemukan.');
-  if (!admin) {
-    if (!old.length||old[0].auth_id!==u.authId) throw new Error('Profil pribadi tidak cocok.');
-    const email=String(data.email||'').trim(), phone=String(data.no_wa||'').trim();
-    if(email.length>254||phone.length>30)throw new Error('Kontak profil terlalu panjang.');
-    return {status:'sukses',data:await rest('users','username=eq.'+encode(username),'PATCH',
-      {email,no_wa:phone},'return=representation')};
-  }
-  const targetBranch=branch(data.hak_akses_cabang);
-  if (!targetBranch&&data.hak_akses_cabang!=='Semua') throw new Error('Cabang profil tidak valid.');
-  if (u.access!=='Semua'&&(targetBranch!==u.branch||old.length&&branch(old[0].hak_akses_cabang)!==u.branch))
-    throw new Error('Cabang profil tidak sesuai hak akses.');
-  const role=norm(data.role);
-  if (!['teknisi','sales','logistik','admin','admin_raha','manager','direktur'].includes(role)) throw new Error('Role profil tidak valid.');
-  if (data.hak_akses_cabang==='Semua'&&!['admin','manager','direktur'].includes(role))
-    throw new Error('Akses semua cabang tidak sesuai role.');
-  const salary=Number(data.gaji_pokok),sales=Number(data.target_sales_rp);
-  if (!Number.isSafeInteger(salary)||salary<0||!Number.isSafeInteger(sales)||sales<0)
-    throw new Error('Nominal profil tidak valid.');
-  const name=String(data.nama_asli||'').trim(), email=String(data.email||'').trim(),phone=String(data.no_wa||'').trim();
-  if(!name||name.length>180||email.length>254||phone.length>30) throw new Error('Data profil tidak valid.');
-  const record={nama_asli:name,email,no_wa:phone,role,target_sales_rp:sales,gaji_pokok:salary,
-    hak_akses_cabang:data.hak_akses_cabang};
-  if(body.action==='ubahProfil'&&salary!==Number(old[0].gaji_pokok||0))
-    throw new Error('Gaji pokok sudah berbeda. Muat ulang profil dan gunakan bagian Gaji Pokok — Manajemen untuk perubahan gaji.');
-  if(body.action==='buatProfil') {
-    const authId=String(data.auth_id||'');
-    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(authId))
-      throw new Error('Auth ID profil tidak valid.');
-    const linked=await rest('users','select=username&auth_id=eq.'+encode(authId)+'&limit=1');
-    if(linked.length)throw new Error('Auth ID sudah digunakan oleh profil lain.');
-    record.username=username;record.auth_id=authId;
-    return {status:'sukses',data:await rest('users','','POST',record,'return=representation')};
-  }
-  delete record.gaji_pokok; // Contact/profile edits cannot overwrite an automatic salary increase.
-  const saved=await rest('users','username=eq.'+encode(username),'PATCH',record,'return=representation');
-  await salaryNotificationsSafe(username);
-  return {status:'sukses',data:saved};
-}
 async function listLeave(action,u) {
   if (!management(u)) throw new Error('Approval absensi khusus Manajemen.');
   const query='select=*'+(action==='getDaftarPengajuan'?'&status=eq.Menunggu&order=waktu_pengajuan.desc':'&status=neq.Menunggu&order=waktu_disetujui.desc&limit=50');
@@ -1470,7 +1415,6 @@ async function dispatch(body,u) {
     return {status:'sukses',data:(await payrollRows(period)).filter(r=>names.has(norm(r.namaPegawai)))};
   }
   if(action==='simpanVariabelPayroll')return savePayroll(body,u);
-  if(['buatProfil','ubahProfil','hapusProfil'].includes(action))return manageProfile(body,u);
   if(action==='updateTunjangan') {
     if(!canPayrollManage(u))throw new Error('Akses tunjangan ditolak.');
     const period=safePeriod(body.periode);

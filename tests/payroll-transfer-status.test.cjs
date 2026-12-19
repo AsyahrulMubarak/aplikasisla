@@ -3,14 +3,20 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const root=process.env.PAYROLL_BANK_SOURCE_DIR||path.resolve(__dirname,'..');
 const edge=fs.readFileSync(path.join(root,'supabase/functions/sla-payroll-attendance/index.ts'),'utf8');
 const html=fs.readFileSync(process.env.PAYROLL_BANK_HTML||path.join(root,'slipgaji.html'),'utf8').replace(/\r\n/g,'\n');
-const manager={role:'manager',authId:'00000000-0000-4000-8000-000000000001',branch:'Kendari',homeBranch:'Kendari',access:'Semua',salary:3000000};
+const manager={role:'manager',name:'Manager Test',authId:'00000000-0000-4000-8000-000000000001',branch:'Kendari',homeBranch:'Kendari',access:'Semua',salary:3000000};
 const request={action:'simpanStatusTransferGaji',usernameTarget:'worker-kendari',periode:'2026-09',siklus:'2026-09-29',sudahTransfer:true,statusLama:false};
 function edgeHarness() {
  const calls=[];
  const c=vm.createContext({Intl,console,Response,Request,crypto,AbortSignal,URLSearchParams,
   Deno:{env:{get:key=>({SUPABASE_URL:'https://transfer.test',SUPABASE_SERVICE_ROLE_KEY:'test-secret',SUPABASE_ANON_KEY:'test-public'})[key]},serve(){}},
-  fetch:async(url,options)=>{calls.push({url,options});const p=JSON.parse(options.body);
-   if(url.endsWith('/sla_status_transfer_gaji'))return Response.json({status:'sukses',periode:p.p_periode,siklus:'2026-09-29',data:[]});
+  fetch:async(url,options)=>{calls.push({url,options});const p=options.body && JSON.parse(options.body);
+   const profiles=[{username:'worker-kendari',hak_akses_cabang:'Kendari'},{username:'worker-raha',hak_akses_cabang:'Raha'}];
+   const endpoint=new URL(url);
+   if(endpoint.pathname.endsWith('/users')) {
+    const username=endpoint.searchParams.get('username')?.slice(3);
+    return Response.json(username?profiles.filter(r=>r.username===username):profiles);
+   }
+   if(url.endsWith('/sla_status_transfer_gaji'))return Response.json({status:'sukses',periode:p.p_periode,siklus:'2026-09-29',data:profiles.map(r=>({username:r.username,sudahTransfer:true}))});
    if(url.endsWith('/sla_simpan_transfer_gaji'))return Response.json({status:'sukses',periode:p.p_periode,siklus:p.p_siklus,data:{username:p.p_username,sudahTransfer:p.p_sudah_transfer}});
    throw Error('Unexpected request '+url);
   }});vm.runInContext(edge,c);return {c,calls};
@@ -30,6 +36,14 @@ test('Other roles and legacy admin Raha cannot read or mutate transfer status ev
   const {c,calls}=edgeHarness();await assert.rejects(c.dispatch({...request,user:{Role:'direktur'}},actor),/hanya dapat diubah/);
   await assert.rejects(c.dispatch({action:'getStatusTransferGaji',periode:'2026-09'},actor),/hanya untuk/);assert.equal(calls.length,0);
  }
+});
+test('A branch manager sees and can change transfer status only in the permitted branch',async()=>{
+ const {c,calls}=edgeHarness(),actor={...manager,access:'Kendari'};
+ const result=await c.dispatch({action:'getStatusTransferGaji',periode:'2026-09',cabang:'Raha'},actor);
+ assert.deepEqual(Array.from(result.data,row=>row.username),['worker-kendari']);
+ await assert.rejects(c.dispatch({...request,usernameTarget:'worker-raha'},actor),/di luar hak akses/);
+ assert.ok(!calls.some(call=>call.url.endsWith('/sla_simpan_transfer_gaji')));
+ assert.equal((await c.dispatch(request,actor)).status,'sukses');
 });
 test('API requires a real boolean, salary period, cycle and expected prior status',async()=>{
  for(const patch of [{sudahTransfer:'true'},{sudahTransfer:1},{statusLama:null},{statusLama:undefined},{periode:'2026-13'},{siklus:''},{siklus:'yesterday'},{usernameTarget:''}]) {
@@ -54,6 +68,7 @@ function uiHarness(options={}){
  const response=()=>({status:'sukses',periode:period.value,siklus:cycle(),resetPada:clock>=cutoff?'2026-11-29T00:00:00+08:00':'2026-10-29T00:00:00+08:00',waktuServer:new Date(clock).toISOString(),
   data:[...records.values()].filter(r=>r.cycle===cycle()&&r.period===period.value).map(r=>({username:r.username,sudahTransfer:r.paid}))});
  const c=vm.createContext({Date:Clock,console,apiUrl:'https://transfer.test',document:{createElement:t=>new Element(t),getElementById:id=>id==='pilih-bulan'?period:hint},
+  perbaruiKunciTransferAktif_:()=>{},janjiSimpanVariabelPayroll_:null,komponenPayrollKotor_:false,tunjanganPayrollKotor_:false,operasiBuktiPayroll_:false,
   setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,ms});return id;},clearTimeout:id=>timers.delete(id),
   payloadSesiSlip:(action,extra={})=>({action,...extra}),showToast:(...args)=>toasts.push(args),
   fetchJsonDenganTimeout_:async(url,payload)=>{calls.push(payload);

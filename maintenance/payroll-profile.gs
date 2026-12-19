@@ -7,7 +7,8 @@ function pilihProfilPayroll_(profiles, nama, periode) {
   var namaNormal = normalisasiNamaProfilPayroll_(nama);
   if (!namaNormal) return null;
   var kandidat = (profiles || []).filter(function(profil) {
-    return normalisasiNamaProfilPayroll_(profil['Nama Asli']) === namaNormal;
+    return profil['Akun Aktif'] !== false && profil.account_active !== false &&
+      normalisasiNamaProfilPayroll_(profil['Nama Asli']) === namaNormal;
   });
   if (namaNormal === 'abu abdillah') {
     kandidat = kandidat.filter(function(profil) { return normalisasiNamaProfilPayroll_(profil.Role) === 'manager'; });

@@ -8,8 +8,9 @@ function extract(name){const m=html.match(new RegExp('^([ \\t]*)(?:async )?funct
 function harness(now='2026-10-07T23:59:59+08:00'){
  const state={now,manage:true,writes:[],draftReads:0};
  class Clock extends Date {constructor(...args){super(...(args.length?args:[state.now]));}}
- const fields=Object.fromEntries(['pilih-bulan','input-fee','input-kasbon','input-luar-kota','input-libur-tambahan','btn-simpan-variabel','info-kunci-bulan'].map(id=>[id,{value:'',style:{}}]));fields['pilih-bulan'].value='2026-09';
- const front=vm.createContext({Date:Clock,Intl,document:{getElementById:id=>fields[id]},penggunaBolehKelolaPayroll_:()=>state.manage,
+ const fields=Object.fromEntries(['pilih-bulan','pilih-pegawai','input-fee','input-kasbon','input-luar-kota','input-libur-tambahan','btn-simpan-variabel','info-kunci-bulan'].map(id=>[id,{value:'',style:{}}]));fields['pilih-bulan'].value='2026-09';
+ const front=vm.createContext({Date:Clock,Intl,document:{getElementById:id=>fields[id],querySelectorAll:()=>[]},penggunaBolehKelolaPayroll_:()=>state.manage,
+  koreksiPayrollRahaAktif_:()=>false,statusKunciTransferPayroll_:()=>false,slipPayrollTerkunci_:period=>front.periodePayrollTerkunci_(period),
   globalPayrollBulanan:{pegawai:{fee:1000,kasbon:0,luarKota:'3',liburTambahan:''}},normalisasiNamaPayroll:x=>x,
   ambilDrafTanggalPayroll_:()=>{state.draftReads++;return null;},setTimeout(){}});
  vm.runInContext(['tanggalPayrollWita_','periodePayrollTerkunci_','periodePayrollSaatIni_','cekKunciBulan','terapkanVariabelPayrollKeForm'].map(extract).join('\n'),front);
@@ -18,6 +19,7 @@ function harness(now='2026-10-07T23:59:59+08:00'){
   Deno:{env:{get:n=>({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'test-only',SUPABASE_ANON_KEY:'test-public'})[n]},serve(){}},
   fetch:async(url,options)=>{
    const u=new URL(url);const table=u.pathname.split('/').pop();
+   if(table==='sla_transfer_gaji')return Response.json([]);
    if(table==='users')return Response.json([{nama_asli:'Pegawai',hak_akses_cabang:'Raha'}]);
    if(table==='payroll_bulanan'){
     if(options.method==='POST'){const body=JSON.parse(options.body);state.writes.push(body);body.forEach(r=>records.set(r.kunci_payroll,r));return Response.json(body);}

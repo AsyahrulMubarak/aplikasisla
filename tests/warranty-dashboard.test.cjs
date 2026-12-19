@@ -54,7 +54,7 @@ function harness(activeUser = technician()) {
   });
   const names = ['normalisasiCabang', 'rolePengguna', 'hakAksesCabangPengguna', 'roleAdalahAdminOperasional_', 'roleAdalahManajemen_',
     'penggunaSalesLintasCabang_', 'penggunaBolehMengaksesCabang', 'dataSesuaiCabangAktif_',
-    'parseSafeDate', 'daftarTeknisiUnikTiket_', 'poinHangusKarenaSLA_', 'statusPoinSudahCair_',
+    'parseSafeDate', 'daftarTeknisiUnikTiket_', 'pembagianPoinTeknisi_', 'poinHangusKarenaSLA_', 'statusPoinSudahCair_',
     'normalisasiNoTransaksiNota_', 'tanggalNotaDariNomorTransaksi_', 'rekapStatusNotaIpos_',
     'kunciNamaPekerjaanTeknisi_', 'rekapPekerjaanTeknisi_', 'namaTeknisiPenggantian_', 'tanggalCatatanPenggantian_', 'riwayatPenggantianTeknisi_', 'rekapPenggantianTeknisi_', 'renderDashboard', 'statusGaransiEfektif_', 'petakanGaransiSupabase_', 'petakanPenjualanSupabase_', 'petakanProspekSupabase_',
     'hentikanRingkasanLobby_', 'aturTataLetakLobby_', 'muatRingkasanLobby_'];
@@ -146,6 +146,7 @@ test('technician lobby loads claim metadata and calculates the real claim withou
     }] : [{ ...original }, { ...claim }];
   };
   c.petakanTiketSupabase_ = row => row;
+  c.ambilRingkasanTiketSelesaiCabang_ = async () => null;
   let calculated;
   c.tampilkanRingkasanLobby_ = rekap => { calculated = rekap; };
   assert.equal(await c.muatRingkasanLobby_(), true);
@@ -163,6 +164,7 @@ test('a failed warranty read cannot render a misleading zero claim summary', asy
     return [];
   };
   c.tampilkanRingkasanLobby_ = () => { renders++; };
+  c.ambilRingkasanTiketSelesaiCabang_ = async () => null;
   assert.equal(await c.muatRingkasanLobby_(), false);
   assert.equal(renders, 0);
   assert.match(node('lobby-dashboard-content').innerHTML, /Ringkasan belum dapat dimuat/);
@@ -186,7 +188,7 @@ test('technician warranty queries request only claim metadata and retain branch 
   assert.ok(!selected.includes('*'));
 });
 
-test('claim ticket events request a warranty reload while normal tickets keep their local update', () => {
+test('claim ticket events and technician ticket events request a dashboard refresh', () => {
   const { c } = harness();
   vm.runInContext(extract('upsertRecordRealtime_') + '\n' + extract('terapkanPerubahanRealtimeLokal_'), c);
   c.perbaruiStatusSLAAktualTiket_ = row => row;
@@ -196,6 +198,8 @@ test('claim ticket events request a warranty reload while normal tickets keep th
     status: 'Claim Garansi', tenggat_waktu: '2026-10-05T12:00:00+08:00',
     tenggat_respon: '2026-10-01T11:00:00+08:00', garansi_asal: 'GRS-139' };
   assert.equal(c.terapkanPerubahanRealtimeLokal_({ table: 'tiket', eventType: 'INSERT', new: row }), false);
+  assert.equal(c.terapkanPerubahanRealtimeLokal_({ table: 'tiket', eventType: 'UPDATE', new: { ...row, garansi_asal: null } }), false);
+  c.penggunaAktif = { ...technician(), Role: 'manager' };
   assert.equal(c.terapkanPerubahanRealtimeLokal_({ table: 'tiket', eventType: 'UPDATE', new: { ...row, garansi_asal: null } }), true);
 });
 

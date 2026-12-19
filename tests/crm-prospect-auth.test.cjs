@@ -69,11 +69,14 @@ test('prospect sales and status controls are unique', () => {
 
 test('new profiles persist the Auth UID returned before the profile insert', () => {
   const source = extractFunction('simpanUserBaru');
-  const authCall = source.indexOf('kelolaAkunAuthOlehAdmin_(usernameTargetBaru, inputPw, true)');
-  const authIdPayload = source.indexOf('payload.auth_id = authIdBaru');
-  const profileInsert = source.indexOf("callSupabase('users', 'POST', payload)");
-  assert.ok(authCall >= 0 && authIdPayload > authCall && profileInsert > authIdPayload);
-  assert.match(html, /reconcileSupabaseAuthProfiles/);
+  assert.match(source, /kirimProfilSupabase_\(modeEditUser \? 'ubahProfil' : 'buatProfil'/);
+  assert.doesNotMatch(source, /callSupabase\('users', 'POST'/);
+  const service = fs.readFileSync(path.join(__dirname, '../supabase/functions/sla-profile/index.ts'), 'utf8');
+  const authCall = service.indexOf("const created = await requestJson('/auth/v1/admin/users', 'POST'");
+  const profileInsert = service.indexOf("await rest('users', '', 'POST'", authCall);
+  assert.ok(authCall >= 0 && profileInsert > authCall);
+  assert.match(service.slice(profileInsert, service.indexOf(';', profileInsert)), /auth_id: created\.id/);
+  assert.match(service, /reconcileSupabaseAuthProfiles/);
 });
 
 test('all inline scripts remain valid JavaScript', () => {
