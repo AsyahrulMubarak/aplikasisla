@@ -1,0 +1,110 @@
+#pengajuan-tiket, .pt-dialog {
+    font-size: 14px;
+    color: var(--text-main);
+    overflow-wrap: anywhere;
+}
+#pengajuan-tiket {
+    margin-bottom: 16px;
+    padding: 8px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+.pt-bar, .pt-actions, .pt-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.pt-bar, .pt-actions { flex-wrap: wrap; padding: 6px 0; }
+.pt-bar > div { margin-right: auto; }
+.pt-bar h4, .pt-dialog h3 { margin: 0; }
+#pengajuan-tiket small, .pt-dialog p {
+    display: block;
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 4px 0 0;
+    color: var(--text-muted);
+}
+#pengajuan-tiket button, .pt-dialog button {
+    font: inherit;
+    font-weight: 600;
+    font-size: 13px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    margin: 0;
+    min-height: 42px;
+    padding: 9px 13px;
+    cursor: pointer;
+    width: auto;
+}
+.pt-primary { background: var(--primary); color: white; }
+.pt-secondary { color: var(--theme-blue, var(--primary)); background: var(--theme-tint-blue, #eff6ff); }
+.pt-reject { color: var(--theme-red, #b91c1c); background: var(--theme-tint-red, #fef2f2); }
+.pt-dialog button:disabled, #pengajuan-tiket button:disabled { cursor: wait; opacity: .6; }
+#pengajuan-tiket .pt-row {
+    border-radius: 0;
+    border-top: 1px solid var(--border);
+    padding: 12px 0;
+    width: 100%;
+    justify-content: space-between;
+    text-align: left;
+    background: transparent;
+    color: inherit;
+    font-weight: 400;
+}
+#pengajuan-tiket .pt-row:hover strong { color: var(--theme-blue, var(--primary)); text-decoration: underline; }
+.pt-status { flex-shrink: 0; color: var(--theme-blue, var(--primary)); font-weight: 700; }
+.pt-status[data-status="Ditolak"], .pt-dialog [role="alert"] { color: var(--theme-red, #b91c1c); }
+.pt-status[data-status="Diterima"] { color: var(--theme-green, #166534); }
+#pengajuan-tiket summary, .pt-dialog summary {
+    border-top: 1px solid var(--border);
+    cursor: pointer;
+    padding: 14px 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+#pt-menunggu, #pt-selesai { max-height: 42dvh; overflow: auto; }
+.pt-dialog fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.pt-dialog legend, .pt-dialog label { font-size: 13px; font-weight: 600; }
+.pt-dialog legend { margin: 14px 0 8px; }
+.pt-dialog input[type=datetime-local] { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--theme-soft, #f8fafc); color: inherit; }
+.pt-dialog .checkbox-group { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; padding: 8px 12px; }
+.pt-dialog .checkbox-group label, .pt-dialog .pt-check { display: flex; align-items: center; min-height: 38px; margin: 0; }
+.pt-dialog input[type=checkbox] { margin: 0 8px 0 0; width: 17px; height: 17px; flex-shrink: 0; }
+.pt-dialog input:not([type=checkbox]), .pt-dialog select, .pt-dialog textarea {
+    width: 100%; min-width: 0; box-sizing: border-box;
+}
+.pt-dialog p { margin: 8px 0 16px; font-size: 13px; }
+.pt-dialog [role=alert]:empty { display: none; }
+.pt-job {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+}
+.pt-job-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pt-job-heading h4 { margin: 0; color: var(--text-main); }
+.pt-job-heading button[hidden] { display: none; }
+.pt-device {
+    margin: 6px 0 16px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+}
+.pt-device h5 { margin: 0; font-size: 13px; }
+.pt-device h5 span { color: var(--text-muted); font-weight: 400; }
+.pt-device .installation-location-field small { color: var(--text-muted); }
+.pt-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; align-items: end; }
+.pt-actions { margin-top: 12px; justify-content: flex-end; }
+.pt-actions button:first-child { margin-right: auto; }
+#pt-rincian { display: grid; grid-template-columns: 32% minmax(0,1fr); gap: 10px 12px; line-height: 1.5; }
+#pt-rincian dt { color: var(--text-muted); }
+#pt-rincian dd { margin: 0; white-space: pre-wrap; }
+@media (max-width: 520px) {
+    .pt-dialog .work-detail-content { padding: 16px; }
+    .pt-actions { gap: 6px; }
+    .pt-dialog button, #pengajuan-tiket button { padding-inline: 10px; }
+    .pt-dialog .pt-actions .pt-primary { flex-grow: 1; }
+    .pt-bar:has(#pt-baru:not([hidden])) > div { flex-basis: 100%; }
+    .pt-bar .pt-primary { flex-grow: 1; }
+}

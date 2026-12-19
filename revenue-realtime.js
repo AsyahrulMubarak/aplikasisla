@@ -1,6 +1,6 @@
 (function () {
     'use strict';
-    const tables = ['tiket', 'penjualan', 'garansi', 'users', 'prospek', 'sla_performance_revision'];
+    const tables = ['tiket', 'penjualan', 'garansi', 'users', 'prospek', 'sla_performance_revision', 'sla_ticket_invoices'];
     const dashboardRoles = ['admin', 'admin_raha', 'manager', 'direktur', 'sales', 'teknisi', 'freelance'];
     const technician = role => ['teknisi', 'freelance'].includes(role);
     const debounceMs = 350, healthMs = 15000, maxAgeMs = 60000;
@@ -118,7 +118,10 @@
             if (!valid(s)) return;
             const channel = client.channel('sla-lobby-revenue-' + s.ctx.branch.toLowerCase() + '-' + String(s.ctx.user.Username).replace(/[^a-z0-9_-]/gi, '-'));
             s.client = client; s.channel = channel; s.lastAuth = Date.now();
-            const subscribed = technician(s.ctx.role) ? tables.filter(table => !['penjualan', 'prospek'].includes(table)) : tables;
+            const subscribed = tables.filter(table => {
+                if (table === 'sla_ticket_invoices') return ['admin', 'admin_raha', 'manager', 'direktur'].includes(s.ctx.role);
+                return !technician(s.ctx.role) || !['penjualan', 'prospek'].includes(table);
+            });
             subscribed.forEach(table => channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => {
                 if (valid(s) && s.channel === channel && relevant(payload, s.ctx.branch)) queue(s);
             }));

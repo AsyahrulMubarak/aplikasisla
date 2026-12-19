@@ -11,9 +11,19 @@ function waktuSerial_(value) {
 }
 function htmlSerialTiket_(ticket) {
     const brand=ticket['Merek Mesin'] ? '<p><strong>Merek mesin:</strong> '+amanTeks_(ticket['Merek Mesin'])+'</p>' : '';
-    if (!ticket['Serial Number']) return brand;
+    const kelengkapan=daftarKelengkapanTiket_(ticket);
+    const item=kelengkapan.length ? '<p><strong>Kelengkapan ('+kelengkapan.length+'):</strong> '+kelengkapan.map(amanTeks_).join(', ')+'</p>' : '';
+    if (!ticket['Serial Number']) return brand+item;
     const unchecked=ticket['Pemeriksaan Serial']?.status==='belum_terverifikasi';
-    return brand+'<p><strong>SN:</strong> '+amanTeks_(ticket['Serial Number'])+(unchecked ? ' · Riwayat belum terverifikasi' : '')+'</p>';
+    return brand+'<p><strong>SN:</strong> '+amanTeks_(ticket['Serial Number'])+(unchecked ? ' · Riwayat belum terverifikasi' : '')+'</p>'+item;
+}
+function daftarKelengkapanTiket_(ticket) {
+    return Array.isArray(ticket?.Kelengkapan) ? ticket.Kelengkapan : [];
+}
+function sinkronkanKolomKelengkapan_(state) {
+    const terlihat = Boolean(state.brand.value.trim());
+    state.kelengkapan.parentElement.hidden = !terlihat;
+    state.kelengkapan.disabled = !terlihat;
 }
 function pasangKolomSerial_(row, ticket) {
     if (!row || row.querySelector('.input-serial-number')) return;
@@ -25,19 +35,28 @@ function pasangKolomSerial_(row, ticket) {
         '<button type="button" class="btn-action-primary serial-scan">Scan barcode</button></div></div>' +
         '<div><label for="'+id+'-brand">Merek mesin</label><input id="'+id+'-brand" class="input-merk-mesin" type="text" maxlength="80" placeholder="Contoh: Epson"></div></div>' +
         '<small class="serial-help" id="'+id+'-help">Scan label SN atau ketik nomornya. Jika cocok, data pelanggan dan merek yang tersedia akan terisi.</small>' +
+        '<div class="serial-accessories" hidden><label for="'+id+'-accessories">Kelengkapan (opsional)</label>' +
+        '<textarea id="'+id+'-accessories" class="input-kelengkapan" rows="3" disabled aria-describedby="'+id+'-accessories-help"></textarea>' +
+        '<small class="serial-help" id="'+id+'-accessories-help">Tulis satu barang per baris, misalnya Kabel daya atau Adaptor. Setiap baris bisa dicetak sebagai label tersendiri.</small></div>' +
         '<div class="serial-autofill" aria-live="polite" hidden></div>' +
         '<div class="serial-result" aria-live="polite" hidden></div>';
     row.appendChild(field);
     const input = field.querySelector('.input-serial-number');
     const brand = field.querySelector('.input-merk-mesin');
+    const kelengkapan = field.querySelector('.input-kelengkapan');
     input.value = ticket?.['Serial Number'] || '';
     brand.value = ticket?.['Merek Mesin'] || '';
-    const state = { input, brand, field, result:field.querySelector('.serial-result'), notice:field.querySelector('.serial-autofill'), original:normalisasiSerial_(input.value), originalBrand:brand.value.trim(), version:0, timer:null, controller:null, data:null, key:'', promise:null, reason:'' };
+    const daftarAwal = daftarKelengkapanTiket_(ticket);
+    kelengkapan.defaultValue = daftarAwal.join('\n');
+    const state = { input, brand, kelengkapan, daftarAwal, field, result:field.querySelector('.serial-result'), notice:field.querySelector('.serial-autofill'), original:normalisasiSerial_(input.value), originalBrand:brand.value.trim(), version:0, timer:null, controller:null, data:null, key:'', promise:null, reason:'' };
     serialPerangkatUI_.rows.set(row, state);
+    sinkronkanKolomKelengkapan_(state);
+    brand.addEventListener('input', () => sinkronkanKolomKelengkapan_(state));
     input.addEventListener('input', () => {
         clearTimeout(state.timer); state.controller?.abort(); state.version++;
         if (state.autofillBrand && state.autofillBrand.sn!==normalisasiSerial_(input.value)) {
             if (brand.value===state.autofillBrand.value) brand.value='';
+            sinkronkanKolomKelengkapan_(state);
             state.autofillBrand=null;
         }
         if (serialPerangkatUI_.autofill?.row===row && serialPerangkatUI_.autofill.sn!==normalisasiSerial_(input.value)) bersihkanAutofillSerial_(row);
@@ -68,7 +87,16 @@ document.getElementById('wadah-pekerjaan')?.addEventListener('click', event => {
     const row=event.target.closest('.btn-del')?.closest('.pekerjaan-item');
     if (row) bersihkanAutofillSerial_(row);
 },true);
-document.getElementById('form-sla')?.addEventListener('reset',()=>{serialPerangkatUI_.autofill=null;hentikanPindaiBarcodeSerial_();});
+document.getElementById('form-sla')?.addEventListener('reset', () => {
+    serialPerangkatUI_.autofill=null;
+    hentikanPindaiBarcodeSerial_();
+    queueMicrotask(() => {
+        for (const row of document.querySelectorAll('#wadah-pekerjaan .pekerjaan-item')) {
+            const state = serialPerangkatUI_.rows.get(row);
+            if (state) sinkronkanKolomKelengkapan_(state);
+        }
+    });
+});
 function isiDataDariSerial_(row, data, sn) {
     const state=serialPerangkatUI_.rows.get(row);
     state.notice.hidden=false;
@@ -104,6 +132,7 @@ function isiDataDariSerial_(row, data, sn) {
     if (data.merk_mesin && !state.brand.value.trim()) {
         state.brand.value=data.merk_mesin;
         state.autofillBrand={sn,value:state.brand.value};
+        sinkronkanKolomKelengkapan_(state);
         if (data.merek_dari_deskripsi) state.notice.textContent+=' Periksa merek dari deskripsi tiket lama.';
     }
 }
@@ -261,8 +290,16 @@ function tampilkanHasilSerial_(row) {
     }
 }
 async function siapkanSerialTiket_() {
-    const rows=[...document.querySelectorAll('#wadah-pekerjaan .pekerjaan-item')].filter(row => row.querySelector('.input-pekerjaan-multi')?.value.trim());
-    const snapshot=rows.map(row=>[row.querySelector('.input-pekerjaan-multi').value,normalisasiSerial_(row.querySelector('.input-serial-number')?.value),row.querySelector('.input-merk-mesin')?.value.trim() || '']);
+    const barisPekerjaan = () => [...document.querySelectorAll('#wadah-pekerjaan .pekerjaan-item')].filter(row =>
+        row.querySelector('.input-pekerjaan-multi')?.value.trim());
+    const dataBaris = row => JSON.stringify([
+        row.querySelector('.input-pekerjaan-multi').value,
+        normalisasiSerial_(row.querySelector('.input-serial-number')?.value),
+        row.querySelector('.input-merk-mesin')?.value.trim() || '',
+        row.querySelector('.input-kelengkapan')?.value || ''
+    ]);
+    const rows=barisPekerjaan();
+    const snapshot=rows.map(dataBaris);
     const context=konteksSerial_();
     const seen=new Set(), payloads=[];
     // Validate every device before the first ticket is written.
@@ -271,7 +308,19 @@ async function siapkanSerialTiket_() {
         const sn=normalisasiSerial_(state.input.value);
         const brand=state.brand.value.trim();
         if (brand.length>80) throw Error('Merek mesin maksimal 80 karakter.');
+        const kelengkapan = state.kelengkapan.value.split('\n').map(item => item.trim()).filter(Boolean);
+        if (!brand && kelengkapan.length) {
+            state.brand.focus();
+            throw Error('Isi merek mesin untuk menyimpan kelengkapan, atau kosongkan daftar kelengkapannya.');
+        }
+        if (kelengkapan.length > 30 || kelengkapan.some(item => Array.from(item).length > 80)) {
+            state.kelengkapan.focus();
+            throw Error('Isi maksimal 30 barang, dengan nama maksimal 80 karakter per baris.');
+        }
         const payload=brand!==state.originalBrand ? {merk_mesin:brand || null} : {};
+        if (kelengkapan.length !== state.daftarAwal.length || kelengkapan.some((item, i) => item !== state.daftarAwal[i])) {
+            payload.kelengkapan = kelengkapan;
+        }
         if (!sn) { payloads.push(state.original ? {...payload,serial_number:null,pemeriksaan_serial:null} : payload); continue; }
         if (sn.length>120) throw Error('SN maksimal 120 karakter.');
         if (seen.has(sn)) throw Error('SN '+sn+' diisi lebih dari sekali. Periksa kembali perangkat.'); seen.add(sn);
@@ -286,8 +335,8 @@ async function siapkanSerialTiket_() {
         }
         payloads.push({ ...payload, serial_number:sn, pemeriksaan_serial:{ status:data ? 'terverifikasi' : 'belum_terverifikasi', alasan_servis_biasa:state.reason || '', diperiksa_pada:data?.checked_at || null } });
     }
-    const finalRows=[...document.querySelectorAll('#wadah-pekerjaan .pekerjaan-item')].filter(row=>row.querySelector('.input-pekerjaan-multi')?.value.trim());
-    if (context!==konteksSerial_() || finalRows.length!==rows.length || rows.some((row,i)=>row!==finalRows[i] || row.querySelector('.input-pekerjaan-multi').value!==snapshot[i][0] || normalisasiSerial_(row.querySelector('.input-serial-number')?.value)!==snapshot[i][1] || (row.querySelector('.input-merk-mesin')?.value.trim() || '')!==snapshot[i][2])) throw Error('Data perangkat berubah saat diperiksa. Periksa lalu simpan kembali.');
+    const finalRows=barisPekerjaan();
+    if (context!==konteksSerial_() || finalRows.length!==rows.length || rows.some((row,i)=>row!==finalRows[i] || dataBaris(row)!==snapshot[i])) throw Error('Data perangkat berubah saat diperiksa. Periksa lalu simpan kembali.');
     return payloads;
 }
 async function tinjauKlaimSerial_(row, id, button) {

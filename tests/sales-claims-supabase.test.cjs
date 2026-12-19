@@ -3,7 +3,7 @@ const source=fs.readFileSync(__dirname+'/../supabase/functions/sla-payroll-atten
 const frontend=fs.readFileSync(__dirname+'/../index.html','utf8');
 const photo='data:image/jpeg;base64,'+'A'.repeat(100);
 const event={id:'notice',klaim_id:'claim',lease_id:'lease',jenis:'Diajukan',penerima_username:'admin',snapshot:{id_tiket:'TKR-1',cabang:'Raha',sales:'Sales',alasan:'Bukti kurang'}};
-function harness({role='admin',access='Kendari',events=[],provider=true,phone='081234567890',busy=false,ackFails=false}={}) {
+function harness({role='admin',access='Kendari',events=[],provider=true,phone='081234567890',busy=false,ackFails=false,workRole}={}) {
  const calls=[],sends=[],waits=[],acks=[];let handler;
  const c=vm.createContext({console,Response,Request,URLSearchParams,AbortSignal,Date,Intl,crypto,Number,
   setTimeout:(fn,ms)=>{waits.push(ms);fn();},
@@ -12,6 +12,8 @@ function harness({role='admin',access='Kendari',events=[],provider=true,phone='0
    const body=o.body&&String(o.body).startsWith('{')?JSON.parse(o.body):{};calls.push({url,...o,data:body});
    if(url.includes('/auth/v1/user'))return Response.json({id:'verified-auth',email:'admin@alfacom.local'});
    if(url.includes('sla_assert_account_session'))return Response.json(true);
+   if(url.includes('sla_work_role_context'))return Response.json({dual:!!workRole,role:workRole||role});
+   if(url.includes('sla_has_sales_role'))return Response.json(!!workRole);
    if(url.includes('sla_gaji_program?'))return Response.json([],{status:o.headers.apikey==='sb_secret_job'?200:403});
    if(url.includes('sla_profile_lock_active')||url.includes('sla_claims_edge_active'))return Response.json(true);
    if(url.includes('sla_mulai_pengiriman_klaim_sales'))return Response.json(busy?null:'sender');
@@ -77,6 +79,21 @@ test('Current JWT determines management claim role and forged branch access cann
  const h=harness({role:'manager',access:'Kendari'});
  const response=await h.handler(new Request('https://edge.test',{method:'POST',headers:{'Content-Type':'application/json',authorization:'Bearer one.two.three'},body:JSON.stringify({action:'responBanding',idTiket:'TKR-1',cabang:'Raha',statusBanding:'Diterima',Hak_Akses_Cabang:'Semua'} )}));
  assert.equal((await response.json()).status,'gagal');assert.ok(!h.calls.some(x=>x.url.includes('sla_respon_klaim_sales')));
+});
+
+test('A primary technician can submit a claim only in the selected Sales session and home branch',async()=>{
+ for(const [workRole,cabang,allowed] of [['sales','Kendari',true],['sales','Raha',false],['teknisi','Kendari',false],[undefined,'Kendari',false]]){
+  const h=harness({role:'teknisi',workRole});
+  const response=await h.handler(new Request('https://edge.test',{method:'POST',headers:{authorization:'Bearer one.two.three'},
+   body:JSON.stringify({action:'ajukanBanding',idTiket:'TKT-1',cabang,buktiBanding:photo,role:'sales'})}));
+  assert.equal((await response.json()).status,allowed?'sukses':'gagal');
+  assert.equal(h.calls.some(x=>x.url.includes('sla_ajukan_klaim_sales')),allowed);
+ }
+ for(const workRole of ['teknisi',undefined]){
+  const h=harness({role:'teknisi',workRole,events:[{...event,jenis:'Diterima'}]});
+  await h.c.salesClaimNotifications();
+  assert.equal(h.sends.length,workRole?1:0);
+ }
 });
 
 test('Invalid evidence, roles, branch and rejection reasons never mutate claims',async()=>{

@@ -66,6 +66,68 @@
         .payroll-transfer-toggle input { width:16px; height:16px; margin:0; padding:0; accent-color:#059669; }
         .payroll-name-paid { color: var(--theme-green, #047857); }
         .payroll-transfer-paid td:first-child { background: var(--theme-tint-green, #ecfdf5); }
+        .payroll-payment-meta { display: grid; gap: 5px; justify-items: start; margin-top: 6px; font-size: 12px; }
+        .payroll-payment-status { display: inline-block; border-radius: 20px; padding: 3px 8px; background: var(--theme-soft, #f6f8fc); color: var(--text-muted); font-weight: 700; }
+        .payroll-payment-status[data-status="partial"] { background: var(--theme-tint-amber, #fff4d9); color: var(--theme-amber, #8d5b0b); }
+        .payroll-payment-status[data-status="paid"] { background: var(--theme-tint-green, #eaf7ef); color: var(--theme-green, #15744e); }
+        .payroll-payment-meta small { color: var(--text-muted); font-size: 12px; font-weight: 500; }
+        .payroll-payment-action { min-height: 44px; padding: 8px 12px; border: 1px solid var(--theme-border-blue, #c9d9f5); border-radius: 9px; background: var(--surface); color: var(--theme-blue, #245bd2); font: inherit; font-weight: 700; cursor: pointer; }
+        .payroll-payment-action:hover { background: var(--theme-tint-blue, #edf3ff); }
+        .payroll-sync-action { min-height: 48px; }
+        .payroll-sync-action:disabled { opacity: .7; cursor: wait; }
+        #dialog-pembayaran-gaji { max-height: calc(100% - 24px); width: min(760px, calc(100% - 24px)); padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text-main); box-sizing: border-box; }
+        #dialog-pembayaran-gaji [hidden] { display: none !important; }
+        #dialog-pembayaran-gaji::backdrop { background: rgb(12 21 36 / 62%); }
+        #dialog-pembayaran-gaji .payment-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px 20px; background: linear-gradient(110deg, var(--ops-banner, #10244a), var(--ops-banner-end, #1b438a)); color: #fff; }
+        #dialog-pembayaran-gaji .payment-heading h3, #dialog-pembayaran-gaji h4 { margin: 0; }
+        #dialog-pembayaran-gaji .payment-heading p { margin: 4px 0 0; color: var(--ops-light-text, #dce8ff); }
+        #payment-status { margin-top: 8px; }
+        #dialog-pembayaran-gaji .payment-close { background: transparent; color: #fff; border-color: #ffffff75; }
+        #dialog-pembayaran-gaji .payment-close:focus-visible { outline-color: #fff; }
+        #dialog-pembayaran-gaji .payment-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 14px 20px; background: var(--theme-tint-teal, #e8f6f4); }
+        #dialog-pembayaran-gaji .payment-summary dt { color: var(--text-muted); }
+        #dialog-pembayaran-gaji .payment-summary dd { margin: 3px 0 0; font-size: clamp(13px, 2.6vw, 18px); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+        #payment-balance, #payment-projected { color: var(--theme-teal, #0f766e); }
+        #dialog-pembayaran-gaji .payment-details { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); }
+        #dialog-pembayaran-gaji .payment-details:has(form[hidden]) { grid-template-columns: minmax(0, 1fr); }
+        #dialog-pembayaran-gaji .payment-details > * { min-width: 0; padding: 16px 20px 20px; }
+        #dialog-pembayaran-gaji form { border-inline-start: 1px solid var(--border); }
+        #dialog-pembayaran-gaji fieldset { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+        #dialog-pembayaran-gaji .payment-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        #dialog-pembayaran-gaji .payment-wide { grid-column: 1 / -1; }
+        #dialog-pembayaran-gaji :is(input,select) { min-height: 44px; border-radius: 9px; background: var(--theme-soft, #f6f8fc); color: var(--text-main); }
+        #payment-proof::file-selector-button { border: 1px solid var(--theme-border-blue, #c9d9f5); border-radius: 6px; padding: 4px 7px; background: var(--theme-tint-blue, #edf3ff); color: var(--theme-blue, #245bd2); }
+        #payment-proof-hint { color: var(--text-muted); font-size: 12px; }
+        #dialog-pembayaran-gaji .payment-form-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+        #dialog-pembayaran-gaji .payment-form-footer p { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; }
+        #dialog-pembayaran-gaji .payment-form-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; justify-content: flex-end; }
+        #dialog-pembayaran-gaji .payment-save { min-height: 48px; height: auto; background: var(--ops-button, #204fba); color: #fff; border-radius: 9px; }
+        #dialog-pembayaran-gaji .payment-save:hover:not(:disabled) { background: var(--ops-button-hover, #173b93); }
+        #dialog-pembayaran-gaji ol { list-style: none; margin: 10px 0 0; padding: 0; }
+        #dialog-pembayaran-gaji li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding: 10px 0; border-top: 1px solid var(--border); }
+        #dialog-pembayaran-gaji li p { grid-column: 1 / -1; margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+        #dialog-pembayaran-gaji .payment-history-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+        #dialog-pembayaran-gaji .payment-history-actions button { max-width: 100%; overflow-wrap: anywhere; }
+        #dialog-pembayaran-gaji .payment-delete { border-color: var(--theme-border-red, #e9bdc3); color: var(--theme-red, #b42335); }
+        #dialog-pembayaran-gaji .payment-delete:hover:not(:disabled) { background: var(--theme-tint-red, #fff0f1); }
+        #payment-delete-box { margin-top: 10px; padding: 12px; border: 1px solid var(--theme-border-red, #e9bdc3); border-radius: 9px; background: var(--theme-tint-red, #fff0f1); }
+        #payment-delete-box p { margin: 0 0 8px; }
+        #payment-delete-error:empty { display: none; }
+        #payment-delete-error { color: var(--theme-red, #b42335); }
+        #payment-error { margin: 8px 0 0; color: var(--theme-red, #b42335); }
+        #payment-notice:not(:empty), #payment-feedback:not(:empty) { margin: 10px 20px; color: var(--text-muted); }
+        #payment-history-message { color: var(--text-muted); }
+        @media (max-width: 620px) {
+            #dialog-pembayaran-gaji .payment-details { grid-template-columns: minmax(0, 1fr); }
+            #dialog-pembayaran-gaji form { border-inline-start: 0; border-top: 1px solid var(--border); }
+            #dialog-pembayaran-gaji :is(input,select) { font-size: 16px; }
+        }
+        @media (max-width: 380px) {
+            #dialog-pembayaran-gaji .payment-fields { grid-template-columns: minmax(0, 1fr); }
+            #dialog-pembayaran-gaji .payment-summary { padding-inline: 12px; gap: 6px; }
+            #dialog-pembayaran-gaji .payment-summary dt { font-size: 12px; }
+        }
+        @media print { #dialog-pembayaran-gaji, .payroll-payment-action { display: none !important; } }
         .payroll-evidence { order:34; margin:20px 0; padding:16px; border: 1px solid var(--border); border-radius:12px; background: var(--theme-soft, #f8fafc); }
         .payroll-evidence-heading { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
         .payroll-evidence h4 { margin:0; color: var(--theme-blue, #1e40af); }
@@ -407,21 +469,23 @@
         @media print { #salary-progress { display:none !important; } }
     </style>
     <link rel="stylesheet" href="./theme.css?v=20261027-wita1">
+    <link rel="stylesheet" href="./attendance-colors.css?v=20261102-1">
+    <link rel="stylesheet" href="./alfacom-redesign.css?v=20261127">
 </head>
-<body>
+<body class="payroll-page">
 
     <div class="container">
         <div class="card">
-            <div class="header">
-                <div style="display:flex; flex-direction:column; align-items:flex-start;">
-                    <img src="depan_001.png" alt="Logo Alfacom" style="max-height: 65px; width: auto; object-fit: contain; margin-bottom: 5px;">
-                    <p style="margin: 3px 0 0 0; color: var(--text-muted); font-size: 13px; font-weight: 600;">Sistem Payroll & Slip Gaji Digital</p>
+            <header class="header ops-module-header">
+                <div class="ops-header-brand">
+                    <span class="ops-logo"><img src="depan_001.png" alt="Alfacom" width="750" height="375"></span>
+                    <div><h1>Slip Gaji</h1><p>Rincian kehadiran, komponen gaji, dan rekap bulanan.</p></div>
                 </div>
-                <div class="header-actions" style="display: flex; gap: 10px; align-items: center;">
-                    <button type="button" class="btn-print" onclick="kembaliKeLobiAman()" style="background: var(--theme-tint-amber, #fefce8); color: var(--theme-amber, #a16207); border: 1px solid var(--theme-border-amber, #fde047); font-weight:bold;">🔙 Kembali ke Lobi</button>
-                    <button type="button" class="btn-print desktop-print-btn" onclick="window.print()" style="background: #475569; font-weight:bold;">🖨️ Cetak PDF</button>
+                <div class="header-actions ops-header-actions">
+                    <button type="button" class="btn-print ops-header-action" onclick="kembaliKeLobiAman()">← Kembali ke Lobi</button>
+                    <button type="button" class="btn-print desktop-print-btn ops-header-action" onclick="window.print()">Cetak PDF</button>
                 </div>
-            </div>
+            </header>
 
             <!-- TAB MENU (Hanya muncul jika Admin/Manager/Direktur) -->
             <div class="segment-control" id="menu-tab" style="display:none;">
@@ -434,14 +498,15 @@
             <div class="control-panel">
                 <div class="form-row payroll-filter-row">
                     <div class="form-group" id="div-pilih-pegawai">
-                        <label>Pilih Pegawai</label>
+                        <label for="pilih-pegawai">Pegawai</label>
                         <select id="pilih-pegawai" onchange="handleFilterPayrollChange()"></select>
                     </div>
                     <div class="form-group">
-                        <label>Bulan & Tahun</label>
+                        <label for="pilih-bulan">Bulan &amp; tahun</label>
                         <input type="month" id="pilih-bulan" value="" onchange="handleFilterPayrollChange()">
                     </div>
-                    <button class="btn-primary" onclick="prosesData()">Proses Data</button>
+                    <button type="button" id="btn-proses-payroll" class="btn-primary" onclick="prosesData()">Proses Data</button>
+                    <button type="button" id="btn-sinkronisasi-payroll" class="payroll-payment-action payroll-sync-action" onclick="sinkronkanSlipGaji_()">Sinkronisasi</button>
                 </div>
 
                 <!-- INPUT VARIABEL BULANAN (FEE & KASBON) -->
@@ -496,7 +561,7 @@
                 <p id="salary-progress-note" style="font-size:12px;line-height:1.6;color: var(--theme-muted, #64748b);"></p>
                 <details><summary style="cursor:pointer;font-size:12px;font-weight:600;color: var(--theme-blue, #1e40af);">Evaluasi bulanan &amp; riwayat gaji</summary><div id="salary-progress-months" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-top:12px;"></div><div id="salary-progress-history"></div></details>
             </section>
-            <div id="loading">Menghubungkan ke Database, mohon tunggu...</div>
+            <div id="loading" role="status">Menghubungkan ke Database, mohon tunggu...</div>
 
             <!-- AREA 1: SLIP GAJI INDIVIDU -->
             <div id="area-slip" style="display: none;">
@@ -507,11 +572,17 @@
                     </div>
                     <div style="text-align: right;">
                         <strong>Gaji Pokok Dasar:</strong> <span id="res-gapok" style="color: var(--theme-blue, var(--primary)); font-weight:bold;">Rp 0</span><br>
-                        <strong>Upah per Jam:</strong> <span id="res-upah-jam">Rp 0</span>
+                        <span id="res-upah-jam-row"><strong>Upah per Jam:</strong> <span id="res-upah-jam">Rp 0</span></span>
                     </div>
                 </div>
 
                 <div id="info-pegawai-baru" hidden role="note" style="margin:12px 0;padding:12px;border:1px solid var(--theme-border-blue, #bfdbfe);border-radius:8px;background:var(--theme-tint-blue, #eff6ff);font-size:12px;line-height:1.6;"></div>
+                <div id="info-pegawai-resign" hidden role="note" style="margin:12px 0;padding:12px;border:1px solid var(--theme-border-blue, #bfdbfe);border-radius:8px;background:var(--theme-tint-blue, #eff6ff);font-size:12px;line-height:1.6;"></div>
+
+                <div class="total-bersih slip-total">
+                    <div class="sum-title">TOTAL UPAH BERSIH DITERIMA</div>
+                    <div class="sum-val" id="sum-total">Rp 0</div>
+                </div>
 
                 <div class="slip-attendance">
                     <div class="mobile-swipe-hint" aria-hidden="true">↔ Geser tabel untuk melihat rincian jam dan potongan</div>
@@ -549,9 +620,9 @@
 
                 <div class="summary-box slip-summary">
                     <div class="sum-card">
-                        <div class="sum-title">Upah Kehadiran (Sebelum Potongan)</div>
+                        <div class="sum-title" id="sum-hadir-title">Upah Kehadiran (Sebelum Potongan)</div>
                         <div class="sum-val" id="sum-hadir">Rp 0</div>
-                        <div style="font-size:10px; color: var(--theme-muted, #64748b); margin-top:5px;">Hadir: <span id="count-hadir">0</span> / <span id="count-wajib">0</span> Hari</div>
+                        <div id="sum-hadir-days" style="font-size:10px; color: var(--theme-muted, #64748b); margin-top:5px;">Hadir: <span id="count-hadir">0</span> / <span id="count-wajib">0</span> Hari</div>
                     </div>
                     <div class="sum-card">
                         <div class="sum-title">Total Potongan</div>
@@ -569,6 +640,11 @@
                         <div class="sum-title" id="sum-poin-title">Bonus Poin SLA</div>
                         <div class="sum-val plus" id="sum-poin">Rp 0</div>
                         <small id="sum-poin-detail" style="display:block; margin-top:4px; color: var(--theme-muted, #64748b);"></small>
+                    </div>
+                    <div class="sum-card" id="box-bonus-asyahrul" style="display:none;">
+                        <div class="sum-title">Bonus Poin SLA Asyahrul Mubarak</div>
+                        <div class="sum-val plus" id="sum-bonus-asyahrul">Rp 0</div>
+                        <small id="sum-bonus-asyahrul-detail" style="display:block; margin-top:4px; color: var(--theme-muted, #64748b);"></small>
                     </div>
                     <div class="sum-card" id="box-postingan-kpi" style="display:none;">
                         <div class="sum-title">Insentif Postingan KPI</div>
@@ -591,13 +667,8 @@
                     <div class="sum-card" id="row-denda-disiplin" style="display:none; background: var(--theme-tint-red, #fef2f2); border-color: var(--theme-border-red, #fecaca);">
                         <div class="sum-title" style="color: var(--theme-red, #b91c1c);">⚠️ Pelanggaran Kedisiplinan</div>
                         <div class="sum-val minus" id="sum-denda-disiplin">- Rp 300.000</div>
-                        <div style="font-size:10px; color: var(--theme-red, #991b1b); margin-top:5px; line-height:1.4;">Telat + Izin &gt; 3 kali atau Alpa &gt; 2 kali.</div>
+                        <div style="font-size:10px; color: var(--theme-red, #991b1b); margin-top:5px; line-height:1.4;">Telat pagi + izin penuh &gt; 3 kali atau alpa &gt; 2 hari.</div>
                     </div>
-                </div>
-
-                <div class="total-bersih slip-total">
-                    <div class="sum-title">TOTAL UPAH BERSIH DITERIMA</div>
-                    <div class="sum-val" id="sum-total">Rp 0</div>
                 </div>
 
                 <section id="bukti-payroll" class="payroll-evidence" hidden aria-labelledby="bukti-payroll-title">
@@ -614,15 +685,16 @@
                     <!-- Card 1: Arti Warna -->
                     <div style="flex:1; min-width:250px; background: var(--theme-surface, #ffffff); border: 1px solid var(--border); border-radius:8px; padding:15px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">
                         <h4 style="margin:0 0 10px 0; color: var(--theme-blue, var(--primary)); border-bottom: 1px solid var(--theme-border, #e2e8f0); padding-bottom:5px; font-size:13px;">🎨 Legenda Warna</h4>
-                        <ul style="list-style:none; padding:0; margin:0; font-size:11px; line-height:1.7;">
-                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--theme-tint-red, #fecdd3); margin-right:5px; border-radius:2px;"></span> <strong>Merah / Pink:</strong> Baris Hari Libur (Ahad)</li>
-                            <li><span style="display:inline-block; width:12px; height:12px; background: #1e293b; margin-right:5px; border-radius:2px;"></span> <strong>Hitam:</strong> Alpa (Tanpa Keterangan)</li>
-                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--theme-tint-green, #bbf7d0); margin-right:5px; border-radius:2px;"></span> <strong>Hijau:</strong> Izin</li>
-                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--theme-tint-blue, #bfdbfe); margin-right:5px; border-radius:2px;"></span> <strong>Biru:</strong> Sakit</li>
-                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--theme-tint-purple, #fbcfe8); margin-right:5px; border-radius:2px;"></span> <strong>Pink:</strong> Koreksi Absen</li>
-                            <li><span style="display:inline-block; width:12px; height:12px; background: #fef08a; margin-right:5px; border-radius:2px;"></span> <strong>Kuning:</strong> Terlambat Masuk Pagi</li>
-                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--theme-tint-blue, #e0f2fe); margin-right:5px; border-radius:2px;"></span> <strong>Biru Muda:</strong> Lupa absen keluar</li>
-                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--theme-soft, #e2e8f0); margin-right:5px; border-radius:2px;"></span> <strong>Abu-abu:</strong> Kuota Lupa Pulang Habis</li>
+                        <p style="margin:0 0 8px; font-size:11px; line-height:1.5;">Arti warna tetap sama di semua nuansa tampilan.</p>
+                        <ul class="attendance-color-legend" style="list-style:none; padding:0; margin:0; font-size:11px; line-height:1.7;">
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-holiday-bg, #fecdd3); margin-right:5px; border-radius:2px;"></span> <strong>Merah / Pink:</strong> Baris Hari Libur (Ahad)</li>
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-absent-bg, #1e293b); margin-right:5px; border-radius:2px;"></span> <strong>Hitam:</strong> Alpa (Tanpa Keterangan)</li>
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-leave-bg, #bbf7d0); margin-right:5px; border-radius:2px;"></span> <strong>Hijau:</strong> Izin</li>
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-sick-bg, #bfdbfe); margin-right:5px; border-radius:2px;"></span> <strong>Biru:</strong> Sakit</li>
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-correction-bg, #fbcfe8); margin-right:5px; border-radius:2px;"></span> <strong>Pink:</strong> Koreksi Absen</li>
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-late-bg, #fef08a); margin-right:5px; border-radius:2px;"></span> <strong>Kuning:</strong> Terlambat Masuk Pagi</li>
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-forgot-exit-bg, #e0f2fe); margin-right:5px; border-radius:2px;"></span> <strong>Biru Muda:</strong> Lupa absen keluar</li>
+                            <li><span style="display:inline-block; width:12px; height:12px; background: var(--attendance-exit-penalty-bg, #e2e8f0); margin-right:5px; border-radius:2px;"></span> <strong>Abu-abu:</strong> Kuota Lupa Pulang Habis</li>
                         </ul>
                     </div>
             
@@ -654,13 +726,13 @@
             <!-- AREA 2: DASHBOARD REKAPITULASI MASTER -->
             <div id="area-dashboard" style="display: none;">
                 <h3 style="color: var(--theme-teal, #0f766e); border-bottom: 2px solid #0f766e; padding-bottom:10px;">Master Rekapitulasi Gaji Karyawan</h3>
-                <p style="color: var(--text-muted);">Nama bank dan nomor rekening disimpan untuk semua bulan. Pengisian bank, rekening, dan tanda transfer hanya oleh Admin Kendari, Manager, dan Direktur.</p>
-                <p style="color: var(--text-muted);">Centang nama pegawai setelah gajinya ditransfer. Slip pegawai langsung terkunci saat ditandai sudah ditransfer. Tanda berlaku untuk bulan gaji yang dipilih dan direset setiap tanggal 29 pukul 00.00 WITA (Februari tanpa tanggal 29: hari terakhir bulan). <span id="transfer-reset-info"></span></p>
+                <p style="color: var(--text-muted);">Nama bank dan nomor rekening disimpan untuk semua bulan. Admin Kendari, Manager, dan Direktur dapat mencatat pembayaran melalui <strong>Tambah Pembayaran</strong>. Slip gaji terkunci saat pembayaran lunas.</p>
+                <p id="transfer-reset-info" hidden></p>
                 <section class="payroll-branch payroll-branch-kendari" aria-labelledby="rekap-kendari-title">
                     <div class="payroll-branch-heading"><h4 id="rekap-kendari-title">Cabang Kendari</h4><span id="rekap-kendari-count">0 pegawai</span></div>
                     <div class="payroll-branch-scroll">
                         <table class="dashboard-table" aria-label="Rekap gaji cabang Kendari">
-                            <thead><tr><th>Nama Pegawai</th><th>Bank &amp; Nomor Rekening</th><th>Role</th><th>Hadir</th><th>Gaji Pokok</th><th>Potongan + Kasbon</th><th>Lembur</th><th>Tunjangan + Poin + Fee</th><th>TOTAL DIBAYARKAN</th></tr></thead>
+                            <thead><tr><th>Nama Pegawai</th><th>Bank &amp; Nomor Rekening</th><th>Role</th><th>Hadir</th><th>Gaji Pokok</th><th>Potongan + Kasbon</th><th>Lembur</th><th>Tunjangan + Poin + Fee</th><th>Gaji Bersih</th></tr></thead>
                             <tbody id="tabel-dashboard-kendari"></tbody>
                             <tfoot><tr style="background: var(--theme-soft, #f1f5f9);font-weight:bold;"><td colspan="8" style="text-align:right;">TOTAL PAYROLL KENDARI:</td><td id="dash-total-kendari" style="color: var(--success);font-size:16px;">Rp 0</td></tr></tfoot>
                         </table>
@@ -670,7 +742,7 @@
                     <div class="payroll-branch-heading"><h4 id="rekap-raha-title">Cabang Raha</h4><span id="rekap-raha-count">0 pegawai</span></div>
                     <div class="payroll-branch-scroll">
                         <table class="dashboard-table" aria-label="Rekap gaji cabang Raha">
-                            <thead><tr><th>Nama Pegawai</th><th>Bank &amp; Nomor Rekening</th><th>Role</th><th>Hadir</th><th>Gaji Pokok</th><th>Potongan + Kasbon</th><th>Lembur</th><th>Tunjangan + Poin + Fee</th><th>TOTAL DIBAYARKAN</th></tr></thead>
+                            <thead><tr><th>Nama Pegawai</th><th>Bank &amp; Nomor Rekening</th><th>Role</th><th>Hadir</th><th>Gaji Pokok</th><th>Potongan + Kasbon</th><th>Lembur</th><th>Tunjangan + Poin + Fee</th><th>Gaji Bersih</th></tr></thead>
                             <tbody id="tabel-dashboard-raha"></tbody>
                             <tfoot><tr style="background: var(--theme-soft, #f1f5f9);font-weight:bold;"><td colspan="8" style="text-align:right;">TOTAL PAYROLL RAHA:</td><td id="dash-total-raha" style="color: var(--success);font-size:16px;">Rp 0</td></tr></tfoot>
                         </table>
@@ -681,6 +753,56 @@
             </div>
         </div>
     </div>
+
+    <dialog id="dialog-pembayaran-gaji" aria-labelledby="payment-title">
+        <div class="payment-heading">
+            <div><h3 id="payment-title">Pembayaran Gaji</h3><p id="payment-employee"></p><span id="payment-status" class="payroll-payment-status" hidden></span></div>
+            <button type="button" class="payroll-payment-action payment-close" id="payment-close" autofocus>Tutup</button>
+        </div>
+        <dl class="payment-summary">
+            <div><dt>Gaji bersih</dt><dd id="payment-net"></dd></div>
+            <div><dt>Sudah dibayar</dt><dd id="payment-paid"></dd></div>
+            <div><dt>Sisa gaji</dt><dd id="payment-balance"></dd></div>
+        </dl>
+        <p id="payment-notice"></p>
+        <p id="payment-feedback" role="status"></p>
+        <div class="payment-details">
+            <section aria-labelledby="payment-history-title">
+                <h4 id="payment-history-title" tabindex="-1">Riwayat pembayaran</h4>
+                <p id="payment-history-message"></p>
+                <div id="payment-delete-box" role="group" aria-labelledby="payment-delete-question" hidden>
+                    <p id="payment-delete-question"></p>
+                    <p>Saldo dan status slip akan dihitung ulang.</p>
+                    <p id="payment-delete-error" role="alert"></p>
+                    <div class="payment-form-actions">
+                        <button type="button" class="payroll-payment-action" id="payment-delete-cancel">Batal</button>
+                        <button type="button" class="payroll-payment-action payment-delete" id="payment-delete-apply">Hapus pembayaran</button>
+                    </div>
+                </div>
+                <ol id="payment-history"></ol>
+            </section>
+            <form id="payment-form" aria-labelledby="payment-form-title" hidden>
+                <h4 id="payment-form-title">Tambah Pembayaran</h4>
+                <fieldset id="payment-fields">
+                    <div class="payment-fields">
+                        <div><label for="payment-date">Tanggal bayar</label><input id="payment-date" name="date" type="date" required></div>
+                        <div><label for="payment-amount">Nominal (Rp)</label><input id="payment-amount" name="amount" type="text" inputmode="numeric" maxlength="21" required></div>
+                        <div><label for="payment-method">Metode pembayaran</label><select id="payment-method" name="method"><option value="transfer">Transfer bank</option><option value="tunai">Tunai</option></select></div>
+                        <div><label for="payment-reference">Referensi (opsional)</label><input id="payment-reference" name="reference" type="text" maxlength="120"></div>
+                        <div class="payment-wide"><label for="payment-proof">Bukti pembayaran (opsional)</label><input id="payment-proof" name="proof" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-describedby="payment-proof-hint"><span id="payment-proof-hint">PDF, JPEG, PNG, atau WebP. Maksimal 5 MB.</span></div>
+                    </div>
+                    <p id="payment-error" role="alert"></p>
+                    <div class="payment-form-footer">
+                        <p>Sisa setelah pembayaran <strong id="payment-projected">—</strong></p>
+                        <div class="payment-form-actions">
+                            <button type="button" class="payroll-payment-action" id="payment-cancel">Batal</button>
+                            <button type="submit" class="btn-primary payment-save">Simpan Pembayaran</button>
+                        </div>
+                    </div>
+                </fieldset>
+            </form>
+        </div>
+    </dialog>
 
     <div id="slip-floating-scroll" class="slip-floating-scroll" role="region" aria-label="Geser tabel slip gaji ke kiri atau kanan" tabindex="0">
         <div id="slip-floating-scroll-content" class="slip-floating-scroll-content"></div>
@@ -729,12 +851,18 @@
         let globalUsers = []; let globalTickets = []; let globalAbsen = []; let riwayatAbsensiBulanSebelumnya_ = null;        let poinRahaPribadi_ = null;
         let poinAlifAdminRaha_ = null;
         let poinSyarifManager_ = null;
+        let poinAsyahrulAdmin_ = null;
         let postinganJuna_ = null;
         let kunciTransferPayroll_ = null;
+        let timerKoreksiPayrollRaha_ = null;
         let tiketPayrollPerCabang_ = Object.create(null);
+        let poinNotaAdminKendari_ = null;
         let periodeTiketPayroll_ = '';
         let janjiTiketPayrollCabang_ = Object.create(null);
         let statusTransferGaji_ = Object.create(null);
+        let ringkasanPembayaranGaji_ = null;
+        let konteksPembayaranGaji_ = null;
+        let mutasiPembayaranBerjalan_ = false;
         let statusTransferSiap_ = false, periodeTransferGaji_ = '', siklusTransferGaji_ = '';
         let batasResetTransferGaji_ = 0, timerResetTransferGaji_ = null, urutanStatusTransferGaji_ = 0;
         const penyimpananTransferGaji_ = new Set(), kontrolTransferGaji_ = new Map();
@@ -810,7 +938,9 @@
 
         function penggunaBolehKelolaPayroll_() {
             const role = String(penggunaAktif && penggunaAktif.Role || '').trim().toLowerCase();
-            const cabang = normalisasiCabangSesi(penggunaAktif && penggunaAktif.Hak_Akses_Cabang);
+            const cabang = normalisasiCabangSesi(penggunaAktif && penggunaAktif.Hak_Akses_Cabang) === 'Semua'
+                ? normalisasiCabangSesi(penggunaAktif && penggunaAktif.Cabang)
+                : normalisasiCabangSesi(penggunaAktif && penggunaAktif.Hak_Akses_Cabang);
             return penggunaBolehMembukaSlipGaji_() && (role === 'manager' || role === 'direktur' || (role === 'admin' && cabang !== 'Raha'));
         }
 
@@ -947,8 +1077,13 @@
             }
             const toast = document.createElement('div');
             toast.className = `toast toast-${type}`;
-            let icon = type === 'success' ? '✅' : (type === 'error' ? '❌' : '⚠️');
-            toast.innerHTML = `<span style="font-size:18px;">${icon}</span> <span style="flex:1;">${message}</span>`;
+            const icon = document.createElement('span');
+            icon.style.fontSize = '18px';
+            icon.textContent = type === 'success' ? '✅' : (type === 'error' ? '❌' : '⚠️');
+            const label = document.createElement('span');
+            label.style.flex = '1';
+            label.textContent = message;
+            toast.append(icon, label);
             container.appendChild(toast);
             setTimeout(() => {
                 toast.style.animation = 'toastOut 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards';
@@ -1041,6 +1176,11 @@
         }
 
         window.onload = async function() {
+            try {
+                for (const key of Object.keys(localStorage)) {
+                    if (/^sla-payroll-(fee|kasbon|luar-kota|libur-tambahan)-draft-v1:/.test(key)) localStorage.removeItem(key);
+                }
+            } catch (_) { /* Storage may be unavailable. */ }
             await siapkanServiceWorkerPWA_();
             let now = new Date();
             let m = String(now.getMonth() + 1).padStart(2, '0');
@@ -1118,7 +1258,7 @@
                     'input-luar-kota': 'luarKota',
                     'input-libur-tambahan': 'liburTambahan'
                 }[idInput];
-                localStorage.setItem(kunciDrafTanggalPayroll_(idInput, periode, namaPegawai), JSON.stringify({
+                sessionStorage.setItem(kunciDrafTanggalPayroll_(idInput, periode, namaPegawai), JSON.stringify({
                     nilai: document.getElementById(idInput).value || '',
                     nilaiServer: String(dataServer[field] ?? (field === 'fee' || field === 'kasbon' ? 0 : '')),
                     disimpanPada: Date.now()
@@ -1130,7 +1270,7 @@
 
         function ambilDrafTanggalPayroll_(idInput, periode, namaPegawai, nilaiServer) {
             try {
-                const raw = localStorage.getItem(kunciDrafTanggalPayroll_(idInput, periode, namaPegawai));
+                const raw = sessionStorage.getItem(kunciDrafTanggalPayroll_(idInput, periode, namaPegawai));
                 if (!raw) return null;
                 const draf = JSON.parse(raw);
                 if (!draf || String(draf.nilaiServer || '') !== String(nilaiServer || '')) return null;
@@ -1141,7 +1281,7 @@
         }
 
         function hapusDrafTanggalPayroll_(idInput, periode, namaPegawai) {
-            try { localStorage.removeItem(kunciDrafTanggalPayroll_(idInput, periode, namaPegawai)); }
+            try { sessionStorage.removeItem(kunciDrafTanggalPayroll_(idInput, periode, namaPegawai)); }
             catch (error) { console.warn('Draf tanggal payroll tidak dapat dibersihkan:', error); }
         }
 
@@ -1175,8 +1315,15 @@
             return kunciTransferPayroll_.usernameTerkunci.includes(profil.Username);
         }
 
+        function koreksiPayrollRahaAktif_(periode, namaPegawai) {
+            if (kunciTransferPayroll_?.periode !== periode) return false;
+            const izin = kunciTransferPayroll_.koreksiRaha;
+            return Array.isArray(izin?.usernameDiizinkan) && Date.now() < Date.parse(izin.berakhirPada) &&
+                izin.usernameDiizinkan.includes(cariProfilPayroll(namaPegawai, periode)?.Username);
+        }
+
         function slipPayrollTerkunci_(periode, namaPegawai) {
-            if (periodePayrollTerkunci_(periode)) return true;
+            if (periodePayrollTerkunci_(periode) && !koreksiPayrollRahaAktif_(periode, namaPegawai)) return true;
             return statusKunciTransferPayroll_(periode, namaPegawai) !== false;
         }
 
@@ -1184,7 +1331,8 @@
             const periode = document.getElementById('pilih-bulan').value;
             if (statusTransferSiap_ && periodeTransferGaji_ === periode && kunciTransferPayroll_ && kunciTransferPayroll_.periode === periode) {
                 kunciTransferPayroll_.siklus = siklusTransferGaji_;
-                kunciTransferPayroll_.usernameTerkunci = Object.values(statusTransferGaji_).filter(row => row.sudahTransfer).map(row => row.username);
+                const aktif = Object.values(statusTransferGaji_).filter(row => row.sudahTransfer).map(row => row.username);
+                kunciTransferPayroll_.usernameTerkunci = [...new Set([...(kunciTransferPayroll_.usernamePermanen || []), ...aktif])];
             }
             const nama = document.getElementById('pilih-pegawai').value;
             if (nama && slipPayrollTerkunci_(periode, nama)) {
@@ -1199,7 +1347,8 @@
             let bulanDipilihStr = document.getElementById('pilih-bulan').value;
             const nama = document.getElementById('pilih-pegawai').value;
             const statusTransfer = nama ? statusKunciTransferPayroll_(bulanDipilihStr, nama) : false;
-            const isLocked = periodePayrollTerkunci_(bulanDipilihStr) || statusTransfer !== false;
+            const koreksiSementara = koreksiPayrollRahaAktif_(bulanDipilihStr, nama);
+            const isLocked = (periodePayrollTerkunci_(bulanDipilihStr) && !koreksiSementara) || statusTransfer !== false;
             const masaTenggang = !isLocked && bulanDipilihStr < periodePayrollSaatIni_();
             const batasTenggang = masaTenggang ? new Date(periodePayrollSaatIni_() + '-07T23:59:59+08:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Makassar' }) : '';
             let inputBulanan = [
@@ -1223,6 +1372,8 @@
             let btnSimpan = document.getElementById('btn-simpan-variabel');
             if (btnSimpan) btnSimpan.disabled = isLocked || !bolehKelola;
             document.querySelectorAll('#dynamic-bonus-section input, #dynamic-bonus-section button').forEach(input => { input.disabled = isLocked || !bolehKelola; });
+            const btnTunjangan = document.getElementById('btn-simpan-tunjangan');
+            if (btnTunjangan) btnTunjangan.innerText = koreksiSementara ? 'Simpan Tunjangan Periode Ini' : '💾 Simpan Permanen ke Database';
 
             let infoKunci = document.getElementById('info-kunci-bulan');
             if (infoKunci) {
@@ -1230,13 +1381,14 @@
                     ? '👁️ Mode baca saja—komponen payroll ditetapkan oleh Manajemen.'
                     : (isLocked
                         ? '🔒 Periode lampau terkunci dan hanya dapat dilihat.'
-                        : (masaTenggang ? '🔓 Masa tenggang—perubahan dapat disimpan sampai ' + batasTenggang + ', 23.59 WITA.' : '🔓 Periode aktif—perubahan masih dapat disimpan.'));
+                        : (koreksiSementara ? '🔓 Koreksi sementara dapat disimpan sampai 23.59 WITA.' :
+                            masaTenggang ? '🔓 Masa tenggang—perubahan dapat disimpan sampai ' + batasTenggang + ', 23.59 WITA.' : '🔓 Periode aktif—perubahan masih dapat disimpan.'));
                 infoKunci.style.color = (isLocked || !bolehKelola) ? 'var(--theme-amber, #b45309)' : 'var(--theme-green, #047857)';
             }
             return isLocked;
         }
 
-        function terapkanVariabelPayrollKeForm(namaPegawai) {
+        function terapkanVariabelPayrollKeForm(namaPegawai, simpanDrafOtomatis = true) {
             let dataPayroll = globalPayrollBulanan[normalisasiNamaPayroll(namaPegawai)] || {};
             const periode = document.getElementById('pilih-bulan').value;
             const bolehPulihkanDraf = penggunaBolehKelolaPayroll_() && periode <= periodePayrollSaatIni_() && !slipPayrollTerkunci_(periode, namaPegawai);
@@ -1256,6 +1408,7 @@
             });
             if (adaDrafBelumTersimpan) {
                 komponenPayrollKotor_ = true;
+                if (!simpanDrafOtomatis) return;
                 // Pulihkan draf yang belum sempat mencapai server saat aplikasi ditutup.
                 setTimeout(() => {
                     if (document.getElementById('pilih-bulan').value === periode &&
@@ -1382,8 +1535,6 @@
             if (gunakanInputAktif && !slipPayrollTerkunci_(periode, namaPegawai) && normalisasiNamaPayroll(namaTerpilih) === normalisasiNamaPayroll(namaPegawai) && periodeTerpilih === periode) {
                 hasil.fee = parseFloat(document.getElementById('input-fee').value) || 0;
                 hasil.kasbon = parseFloat(document.getElementById('input-kasbon').value) || 0;
-                hasil.luarKota = document.getElementById('input-luar-kota').value || '';
-                hasil.liburTambahan = document.getElementById('input-libur-tambahan').value || '';
             }
             return hasil;
         }
@@ -1530,10 +1681,12 @@
             const div = document.createElement('div');
             div.className = 'bonus-item';
             div.innerHTML = `
-                <input type="text" class="input-bonus-nama" placeholder="Nama Tunjangan (Misal: Honor SLA)" value="${nama}" style="flex:2; border-color: var(--theme-border-green, #a7f3d0);">
-                <input type="number" class="input-bonus-nominal" placeholder="Nominal (Rp)" value="${nominal}" style="flex:1; border-color: var(--theme-border-green, #a7f3d0);">
+                <input type="text" class="input-bonus-nama" placeholder="Nama Tunjangan (Misal: Honor SLA)" style="flex:2; border-color: var(--theme-border-green, #a7f3d0);">
+                <input type="number" class="input-bonus-nominal" placeholder="Nominal (Rp)" style="flex:1; border-color: var(--theme-border-green, #a7f3d0);">
                 <button type="button" class="btn-del" onclick="this.parentElement.remove()">X</button>
             `;
+            div.querySelector('.input-bonus-nama').value = nama;
+            div.querySelector('.input-bonus-nominal').value = nominal;
             wadah.appendChild(div);
         }
 
@@ -1541,6 +1694,7 @@
             if (cekKunciBulan()) { showToast('Slip gaji terkunci dan tidak dapat diubah.', 'warning'); return; }
             let namaTarget = document.getElementById('pilih-pegawai').value;
             if(!namaTarget) { showToast("Pilih pegawai dulu!", "warning"); return; }
+            const koreksiSementara = koreksiPayrollRahaAktif_(document.getElementById('pilih-bulan').value, namaTarget);
             
             let items = [];
             document.querySelectorAll('.bonus-item').forEach(el => {
@@ -1576,7 +1730,8 @@
                         else if(profil.hasOwnProperty('Bonus')) profil['Bonus'] = finalStr;
                     }
                     tunjanganPayrollKotor_ = false;
-                    showToast("Alhamdulillah! Tunjangan permanen milik " + namaTarget + " berhasil disimpan ke Database.", "success");
+                    showToast(koreksiSementara ? 'Tunjangan periode ini berhasil disimpan.' :
+                        'Alhamdulillah! Tunjangan permanen milik ' + namaTarget + ' berhasil disimpan ke Database.', 'success');
                 } else {
                     showToast("Afwan, gagal: " + json.pesan, "error");
                 }
@@ -1586,6 +1741,7 @@
         }
 
         function switchTab(tabId) {
+            if (tabId !== 'slip' && !penggunaBolehKelolaPayroll_()) return;
             currentTab = tabId;
             document.querySelectorAll('.segment-btn').forEach(b => b.classList.remove('active'));
             document.getElementById('btn-tab-' + tabId).classList.add('active');
@@ -1598,7 +1754,7 @@
             if (tabId === 'slip') {
                 document.getElementById('div-pilih-pegawai').style.display = 'block';
                 document.getElementById('div-komponen-variabel').style.display = 'flex';
-                if (['admin', 'manager', 'direktur'].includes(penggunaAktif.Role.toLowerCase())) {
+                if (penggunaBolehKelolaPayroll_()) {
                     document.getElementById('dynamic-bonus-section').style.display = 'block';
                 }
                 loadTunjanganPegawai();
@@ -1717,9 +1873,11 @@
                     "Target Sales (Rp)": u['Target Sales (Rp)'] || u.target_sales_rp,
                     "No WA": u['No WA'] || u.no_wa,
                     "Gaji Pokok": u['Gaji Pokok'] ?? u.gaji_pokok,
+                    "Gaji Pokok Tetap": u['Gaji Pokok Tetap'] === true,
                     "Akun Aktif": u['Akun Aktif'] ?? u.account_active ?? true,
+                    "Tanggal Efektif Resign": u['Tanggal Efektif Resign'] ?? u.tanggal_efektif_resign ?? null,
                     "Program Gaji": u['Program Gaji'] || null,
-                    "Bonus Tambahan": u['Bonus Tambahan'] || u.bonus_tambahan,
+                    "Bonus Tambahan": u['Bonus Tambahan'] ?? u.bonus_tambahan,
                     "Hak_Akses_Cabang": u.Hak_Akses_Cabang || u.hak_akses_cabang,
                     "Cabang": u.Cabang || u.cabang
                 }));
@@ -1737,10 +1895,16 @@
                 riwayatAbsensiBulanSebelumnya_ = riwayatBaru;                poinRahaPribadi_ = dataSLA.poinRahaPribadi || null;
                 poinAlifAdminRaha_ = dataSLA.poinAlifAdminRaha || null;
                 poinSyarifManager_ = dataSLA.poinSyarifManager || null;
+                poinAsyahrulAdmin_ = dataSLA.poinAsyahrulAdmin || null;
                 postinganJuna_ = dataSLA.postinganJuna || null;
                 kunciTransferPayroll_ = kunciBaru;
+                clearTimeout(timerKoreksiPayrollRaha_);
+                const sisaWaktuKoreksi = Date.parse(kunciBaru.koreksiRaha?.berakhirPada) - Date.now();
+                timerKoreksiPayrollRaha_ = sisaWaktuKoreksi > 0
+                    ? setTimeout(perbaruiKunciTransferAktif_, sisaWaktuKoreksi) : null;
                 tiketPayrollPerCabang_ = Object.create(null);
                 tiketPayrollPerCabang_[cabangAktif] = dataSLA.tickets;
+                poinNotaAdminKendari_ = dataSLA.poinNotaAdminKendari || null;
                 periodeTiketPayroll_ = periode;
                 janjiTiketPayrollCabang_ = Object.create(null);
                 simpanVariabelPayrollTermuat_(dataSLA.payroll, periode);
@@ -1748,7 +1912,7 @@
 
                 // Sinkronisasi ini juga menangani data Luar Kota yang sudah tersimpan
                 // sebelum aturan pengecualian kuota koreksi diterapkan.
-                if (penggunaBolehKelolaPayroll_() && periode <= periodePayrollSaatIni_() && !periodePayrollTerkunci_(periode)) {
+                if (!opsiMuat.bacaSaja && penggunaBolehKelolaPayroll_() && periode <= periodePayrollSaatIni_() && !periodePayrollTerkunci_(periode)) {
                     sinkronkanPengecualianKoreksiLuarKota_(dataSLA.payroll, periode).catch(errorSinkronLuarKota => {
                         console.warn('Pengecualian kuota koreksi Luar Kota belum tersinkron:', errorSinkronLuarKota);
                     });
@@ -1756,10 +1920,10 @@
 
                 isiDropdownPegawai(namaSebelumnya);
                 loadTunjanganPegawai();
-                terapkanVariabelPayrollKeForm(document.getElementById('pilih-pegawai').value);
-                cekKunciBulan();
                 komponenPayrollKotor_ = false;
                 tunjanganPayrollKotor_ = false;
+                terapkanVariabelPayrollKeForm(document.getElementById('pilih-pegawai').value, !opsiMuat.bacaSaja);
+                cekKunciBulan();
                 return true;
             } catch(e) {
                 if (urutanRequest !== urutanLoadDataPayroll || (e && e.code === 'REQUEST_ABORTED')) return false;
@@ -1789,6 +1953,36 @@
             }
         }
 
+        async function sinkronkanSlipGaji_() {
+            const button = document.getElementById('btn-sinkronisasi-payroll');
+            if (!penggunaAktif || button.disabled) return;
+            if (controllerLoadDataPayroll_ || document.getElementById('loading').style.display === 'block' ||
+                janjiSimpanVariabelPayroll_ || operasiBuktiPayroll_ || penyimpananRekeningPegawai_.size ||
+                penyimpananTransferGaji_.size || mutasiPembayaranBerjalan_) {
+                showToast('Tunggu pemuatan atau penyimpanan payroll selesai.', 'warning');
+                return;
+            }
+            if (komponenPayrollKotor_ || tunjanganPayrollKotor_) {
+                showToast('Simpan perubahan komponen payroll sebelum sinkronisasi.', 'warning');
+                return;
+            }
+
+            const controls = Array.from(document.querySelectorAll('#pilih-pegawai, #pilih-bulan, #menu-tab, #btn-proses-payroll, #div-komponen-variabel, #dynamic-bonus-section, #area-slip, #area-dashboard')).filter(element => !element.inert);
+            button.disabled = true;
+            button.textContent = 'Menyinkronkan…';
+            controls.forEach(element => { element.inert = true; });
+            try {
+                if (!await tarikSemuaData(true, { bacaSaja: true })) return;
+                const adaPilihan = currentTab !== 'slip' || document.getElementById('pilih-pegawai').value;
+                if (adaPilihan && !await prosesData()) return;
+                showToast('Data slip gaji sudah disinkronkan.', 'success');
+            } finally {
+                controls.forEach(element => { element.inert = false; });
+                button.textContent = 'Sinkronisasi';
+                button.disabled = false;
+            }
+        }
+
         function payrollBerjalanSebagaiPwa_() {
             return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
                 || window.navigator.standalone === true;
@@ -1800,6 +1994,7 @@
             timerPemulihanPayroll_ = setTimeout(async () => {
                 timerPemulihanPayroll_ = null;
                 if (document.visibilityState === 'hidden' || !penggunaAktif) return;
+                if (document.getElementById('btn-sinkronisasi-payroll')?.disabled) return;
                 if (navigator.onLine === false) {
                     showToast('Perangkat masih offline. Data payroll terakhir tetap ditampilkan.', 'warning');
                     return;
@@ -1846,7 +2041,8 @@
                 let sortedUsers = daftarProfilPayroll().sort((a,b) => a['Nama Asli'].localeCompare(b['Nama Asli']));
                 sortedUsers.forEach(u => {
                     if (profilLayakTampilPayroll_(u)) {
-                        select.innerHTML += `<option value="${u['Nama Asli']}">${u['Nama Asli']} (${u.Role})</option>`;
+                        const nama = u['Nama Asli'];
+                        select.add(new Option(nama + ' (' + u.Role + ')', nama));
                     }
                 });
                 if (namaPreferensi && Array.from(select.options).some(option => option.value === namaPreferensi)) {
@@ -1856,7 +2052,8 @@
                 if (profilPayrollAkunPercobaan_(penggunaAktif)) {
                     select.innerHTML = '<option value="" selected>-- Akun percobaan tidak termasuk slip gaji --</option>';
                 } else {
-                    select.innerHTML = `<option value="${penggunaAktif['Nama Asli']}" selected>${penggunaAktif['Nama Asli']}</option>`;
+                    const nama = penggunaAktif['Nama Asli'];
+                    select.add(new Option(nama, nama, true, true));
                 }
                 select.disabled = true;
             }
@@ -1895,6 +2092,7 @@
                     throw new Error('Data tiket ' + cabangTujuan + ' tidak sesuai. Muat ulang data payroll.');
                 }
                 tiketPayrollPerCabang_[cabangTujuan] = dataCabang.tickets;
+                if (cabangTujuan === 'Kendari') poinNotaAdminKendari_ = dataCabang.poinNotaAdminKendari || null;
             })();
             janjiTiketPayrollCabang_[cabangTujuan] = pekerjaan;
             try { await pekerjaan; }
@@ -1902,7 +2100,7 @@
         }
 
         async function prosesData() {
-            if (penyimpananRekeningPegawai_.size || penyimpananTransferGaji_.size) { showToast('Tunggu penyimpanan data payroll selesai.', 'warning'); return; }
+            if (penyimpananRekeningPegawai_.size || penyimpananTransferGaji_.size || mutasiPembayaranBerjalan_) { showToast('Tunggu penyimpanan data payroll selesai.', 'warning'); return; }
             const periode = document.getElementById('pilih-bulan').value;
             const areaLama = document.getElementById(currentTab === 'slip' ? 'area-slip' : 'area-dashboard');
             if (areaLama) areaLama.style.display = 'none';
@@ -1922,12 +2120,13 @@
                     if (profil) await pastikanTiketPayrollCabang_(cabangSumberPoinPayroll_(profil), periode);
                     generateSlipIndividu();
                 } else {
-                    if (penggunaBolehKelolaPayroll_()) {
+                    if (penggunaBolehKelolaPayroll_() && normalisasiCabangSesi(penggunaAktif.Hak_Akses_Cabang) === 'Semua') {
                         await pastikanTiketPayrollCabang_(cabangAktif === 'Raha' ? 'Kendari' : 'Raha', periode);
                     }
-                    await Promise.all([muatRekeningPegawai_(), muatStatusTransferGaji_(periode)]);
-                    generateDashboardRekap();
+                    await Promise.all([muatRekeningPegawai_(), muatStatusTransferGaji_(periode), muatRingkasanPembayaranGaji_(periode)]);
+                    if (periode === document.getElementById('pilih-bulan').value && currentTab !== 'slip') generateDashboardRekap();
                 }
+                return areaLama?.style.display === 'block';
             } catch (error) {
                 if (error && error.code === 'REQUEST_ABORTED') return;
                 console.error('Gagal memuat tiket cabang payroll:', error);
@@ -2057,7 +2256,7 @@
         function renderInfoBonusKehadiranPayroll_(profil) {
             const info = document.getElementById('bonus-kehadiran-info');
             if (!info) return;
-            const tampil = ['Kendari', 'Semua'].includes(cabangBonusKehadiranPayroll_(profil)) &&
+            const tampil = !profil['Gaji Pokok Tetap'] && ['Kendari', 'Semua'].includes(cabangBonusKehadiranPayroll_(profil)) &&
                 (parseFloat(profil['Gaji Pokok'] ?? profil['Gaji Pokok (Rp)']) || 0) > 0;
             info.hidden = !tampil;
             info.textContent = tampil ? 'Mulai Oktober 2026, pegawai bergaji pokok di cabang Kendari dan Semua mendapat bonus kehadiran tambahan Rp200.000 jika selama satu bulan tidak ada izin sehari penuh dan tidak ada alpa. Satu hari izin penuh atau satu hari alpa menghanguskan bonus ini. Izin setengah hari dan sakit tidak menghanguskan bonus. Terpisah dari bonus disiplin lama.' : '';
@@ -2111,7 +2310,16 @@
             return members.map(m => ({ name: m.name, ratio: m.share / 100 }));
         }
 
-        function hitungPoinTeknisiRaha_(daftarTiket, daftarUser, bulanTahun) {
+        function periodePoinTiketPayroll_(tiket, username) {
+            const periode = tiket['Periode Poin Penerima']?.[username];
+            if (typeof periode === 'string') return periode;
+            const tanggal = new Date(tiket['Tanggal Lunas'] || tiket['Waktu Selesai'] || '');
+            if (Number.isNaN(tanggal.getTime())) return '';
+            const UTC_PLUS_8_MS = 8 * 60 * 60 * 1000;
+            return new Date(tanggal.getTime() + UTC_PLUS_8_MS).toISOString().slice(0, 7);
+        }
+
+        function hitungPoinTeknisiRaha_(daftarTiket, daftarUser, bulanTahun, username) {
             const teknisiRaha = new Set((daftarUser || []).filter(profil =>
                 normalisasiNamaProfilPayroll_(profil.Role) === 'teknisi' &&
                 normalisasiCabangPayroll(profil.Hak_Akses_Cabang) === 'Raha'
@@ -2121,9 +2329,7 @@
             (daftarTiket || []).forEach(tiket => {
                 if (normalisasiCabangPayroll(tiket.Cabang) !== 'Raha' ||
                     tiket.Status !== 'Selesai' || tiket['Status Pembayaran'] !== 'Lunas') return;
-                const tanggalLunas = new Date(tiket['Tanggal Lunas'] || tiket['Waktu Selesai'] || '');
-                if (Number.isNaN(tanggalLunas.getTime()) ||
-                    tanggalLunas.getFullYear() + '-' + String(tanggalLunas.getMonth() + 1).padStart(2, '0') !== bulanTahun) return;
+                if (periodePoinTiketPayroll_(tiket, username) !== bulanTahun) return;
                 const poin = parseFloat(tiket['Bobot Poin']) || 0;
                 const veto = String(tiket['Veto Admin'] || '').trim().toLowerCase() === 'ya';
                 if (poin <= 0 || (tiket['Status SLA'] !== 'TERPENUHI' && !veto)) return;
@@ -2214,6 +2420,7 @@
         function kalkulasiGajiPegawai(namaTarget, bulanTahun, hariKerjaEfektif, gunakanInputAktif = false) {
             let profil = cariProfilPayroll(namaTarget, bulanTahun);
             if (!profil) throw new Error('Profil payroll tidak ditemukan atau ambigu. Muat ulang data pegawai.');
+            const gajiPokokTetap = profil['Gaji Pokok Tetap'] === true;
             let gapokRaw = profil['Gaji Pokok'] ?? profil['Gaji Pokok (Rp)'];
             // Nilai 0 yang tersimpan adalah profil belum diberi nominal, bukan
             // alasan untuk membuat gaji default Rp1.500.000 pada slip.
@@ -2241,6 +2448,8 @@
             let upahPerDetik = upahPerJam / 3600;
             let [thnPilih, blnPilih] = bulanTahun.split('-');
             let variabelPayroll = ambilVariabelPayroll(namaTarget, bulanTahun, gunakanInputAktif);
+            const tanggalEfektifResign = /^\d{4}-\d{2}-\d{2}$/.test(profil['Tanggal Efektif Resign'])
+                ? profil['Tanggal Efektif Resign'] : null;
 
             let rekapanMentah = {};
             globalAbsen.forEach(a => {
@@ -2262,6 +2471,7 @@
 
                 if (d.getFullYear() == thnPilih && String(d.getMonth()+1).padStart(2,'0') == blnPilih) {
                     let dateKey = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,'0') + "-" + String(d.getDate()).padStart(2,'0');
+                    if (tanggalEfektifResign !== null && dateKey >= tanggalEfektifResign) return;
                     if(!rekapanMentah[dateKey]) rekapanMentah[dateKey] = [];
 
                     let aCopy = {...a};
@@ -2273,6 +2483,7 @@
             const statusPegawaiBaru = statusPegawaiBaruPayroll_(namaTarget, bulanTahun, rekapanMentah);
             const pegawaiBaru = statusPegawaiBaru.isBaru;
             let countSebelumMulai = 0;
+            let countDiLuarMasaKerja = 0;
             let hariWajibHadir = 0;
             let totalPotongan = 0; let totalLembur = 0; let totalUpahHadir = 0; let countKehadiran = 0;
             let barisHTML = ""; let countLupaPulang = 0;
@@ -2295,21 +2506,25 @@
                 let dateKey = currDate.getFullYear() + "-" + String(currDate.getMonth()+1).padStart(2,'0') + "-" + String(currDate.getDate()).padStart(2,'0');
                 let namaHari = namaHariArr[currDate.getDay()];
                 let isAhad = (currDate.getDay() === 0);
+                const isLuarKota = arrLuarKota.includes(i);
                 let isLiburTambahan = arrLiburTambahan.includes(i);
                 let isHariLibur = isAhad || isLiburTambahan;
                 let isFutureDate = (isCurrentMonth && i > todayDate); // Mencegah tanggal masa depan dihitung
 
-                // Employment starts on the first attendance date for a verified new hire.
-                // Earlier dates must not consume leave quotas or add attendance penalties.
-                if (pegawaiBaru && dateKey < statusPegawaiBaru.tanggalMulai) {
-                    countSebelumMulai++;
-                    const latarSebelumMulai = isHariLibur
+                const sudahResign = tanggalEfektifResign !== null && dateKey >= tanggalEfektifResign;
+                const sebelumMulai = pegawaiBaru && dateKey < statusPegawaiBaru.tanggalMulai;
+                if (sudahResign || sebelumMulai) {
+                    if (sudahResign) countDiLuarMasaKerja++;
+                    else countSebelumMulai++;
+                    const latarDiLuarMasaKerja = isHariLibur
                         ? 'background-color: var(--attendance-holiday-bg, #fecdd3); color: var(--attendance-holiday-text, #881337);'
                         : (i % 2 === 0 ? 'background: var(--theme-soft, #f1f5f9);' : 'background: var(--theme-surface, #ffffff);');
-                    barisHTML += `<tr data-sebelum-mulai="true" style="${latarSebelumMulai}">
+                    const statusMasaKerja = sudahResign ? 'Di luar masa kerja (Resign)' : 'Belum mulai bekerja';
+                    const atributMasaKerja = sudahResign ? 'data-setelah-resign' : 'data-sebelum-mulai';
+                    barisHTML += `<tr ${atributMasaKerja}="true" style="${latarDiLuarMasaKerja}">
                         <td><strong>${namaHari}, ${String(i).padStart(2,'0')}/${blnPilih}/${thnPilih}</strong></td>
                         <td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td>
-                        <td style="font-size:11px; text-align:left;">Belum mulai bekerja</td>
+                        <td style="font-size:11px; text-align:left;">${statusMasaKerja}</td>
                         <td>+ ${formatRp(0)}</td><td>- ${formatRp(0)}</td>
                     </tr>`;
                     continue;
@@ -2383,9 +2598,9 @@
                 }) || null;
                 const statusMenutupSesiFisik = !!eventPenutupIzinSakit;
 
-                // Izin dihitung satu kali per hari kerja untuk evaluasi kedisiplinan.
+                // Simpan jumlah hari izin untuk rekap absensi.
                 if (isIzinExplicit && !isHariLibur && !isFutureDate) countIzin++;
-                // Bonus kehadiran baru hanya gugur untuk izin sehari penuh.
+                // Disiplin dan bonus kehadiran memakai jumlah hari izin penuh.
                 // Koreksi/autofill masuk tidak menjadikan izin penuh sebagai izin setengah hari.
                 if (isIzinExplicit && !isHariLibur && !isFutureDate &&
                     izinSehariPenuhPayroll_(events, kebijakanKerja, waktuKembaliPengajuan)) countIzinFull++;
@@ -2398,13 +2613,13 @@
 
                 let msk1 = "-", klr1 = "-", msk2 = "-", klr2 = "-";
                 let bgM1 = "", bgK1 = "", bgM2 = "", bgK2 = ""; // Penyimpan warna per sel
-                const warnaKoreksiHariIni = arrLuarKota.includes(i)
+                const warnaKoreksiHariIni = isLuarKota
                     ? "background-color: var(--theme-surface, #ffffff); color: var(--theme-text, #0f172a);"
-                    : "background: var(--theme-tint-purple, #fbcfe8); color: var(--theme-purple, #be185d);";
+                    : "background: var(--attendance-correction-bg, #fbcfe8); color: var(--attendance-correction-text, #9d174d);";
                 let msk2DariAbsenFisik = false;
 
                 let ketList = []; let potHariIni = 0; let lemHariIni = 0; let upahRegulerHariIni = 0; let isHadir = false;
-                let isLupaKeluarParah = false; let isLupaKeluarBiasa = false; let isPokok2x = false; let isAlpa = false;
+                let isLupaKeluarParah = false; let isLupaKeluarBiasa = false; let isAlpa = false;
                 let txtLemburJam = "";
                 let totalDetikKerjaHariIni = 0;
                 let totalDetikRegulerHariIni = 0;
@@ -2473,10 +2688,7 @@
                     upahRegulerHariIni = upahPerHari;
                     eventsUrut.forEach(event => {
                         const keteranganEvent = String(event['Keterangan'] || '').trim();
-                        if (keteranganEvent && keteranganEvent !== '-') {
-                            ketList.push(keteranganEvent);
-                            if (keteranganEvent.toLowerCase().includes('pokok x2')) isPokok2x = true;
-                        }
+                        if (keteranganEvent && keteranganEvent !== '-') ketList.push(keteranganEvent);
                     });
                     ketList.push("Sakit (Kuota Tersedia)");
                     if (masukSiangNyata) ketList.push('Sakit pagi berakhir saat masuk siang nyata');
@@ -2486,14 +2698,14 @@
                     // potongan ini diterapkan sekali di sini dan ditandai pada sel keluar.
                     const statusKeluar = String(keluarNyata && keluarNyata['Status Disiplin'] || '');
                     if (statusKeluar.includes('Auto Keluar')) {
-                        if (statusKeluar.includes('Penalti')) {
+                        if (!gajiPokokTetap && statusKeluar.includes('Penalti')) {
                             potHariIni += 90 * 60 * upahPerDetik;
                             totalDetikKerjaHariIni = Math.max(0, totalDetikKerjaHariIni - 90 * 60);
                             totalDetikRegulerHariIni = Math.max(0, totalDetikRegulerHariIni - 90 * 60);
-                            bgK2 = 'background: var(--theme-soft, #e2e8f0); color: var(--theme-text, #334155);';
+                            bgK2 = 'background: var(--attendance-exit-penalty-bg, #e2e8f0); color: var(--attendance-exit-penalty-text, #334155);';
                             ketList.push('Lupa Keluar (Kuota Habis, Potongan 1 Jam 30 Menit)');
                         } else {
-                            bgK2 = 'background: var(--theme-tint-blue, #e0f2fe); color: var(--theme-blue, #0369a1);';
+                            bgK2 = 'background: var(--attendance-forgot-exit-bg, #e0f2fe); color: var(--attendance-forgot-exit-text, #075985);';
                         }
                     } else if (!keluarNyata) {
                         ketList.push('Keluar terisi sesuai jadwal; absen keluar nyata tetap dapat dicatat.');
@@ -2581,7 +2793,6 @@
                         const detikHukumanIstirahat = tipe === 'Hukuman Sistem' ? detikPotonganIstirahatTerekam_(status, ket) : 0;
 
                         if (ket && ket !== "-") {
-                            if (ket.toLowerCase().includes("pokok x2")) isPokok2x = true;
                             if (detikHukumanIstirahat > 0) catatanHukumanIstirahat.push(ket);
                             else ketList.push(ket);
                         }
@@ -2610,7 +2821,7 @@
                             if (adalahMasukPagi && msk1 === "-") {
                                 msk1 = jamStr;
                                 if (isKoreksi) bgM1 = warnaKoreksiHariIni; // Putih bila koreksi tidak memakai kuota.
-                                else if (isAutoMasuk || Math.floor(detikEvent / 60) > kebijakanKerja.batasTelatMenit) bgM1 = "background: #fef08a; color: var(--theme-amber, #854d0e);"; // Kuning Telat / Lupa Masuk
+                                else if (isAutoMasuk || Math.floor(detikEvent / 60) > kebijakanKerja.batasTelatMenit) bgM1 = "background: var(--attendance-late-bg, #fef08a); color: var(--attendance-late-text, #713f12);"; // Kuning Telat / Lupa Masuk
                             } else if (adalahMasukSiang && msk2 === "-") {
                                 msk2 = jamStr;
                                 msk2DariAbsenFisik = !isAutoMasuk && !isKoreksi && jamFloat >= 12;
@@ -2639,8 +2850,8 @@
                             const labelStatus = tipe.includes('Sakit') ? 'Sakit' : 'Izin';
                             const sakitBerkuota = labelStatus === 'Sakit' && isiSisaHariSakit;
                             const warnaStatus = labelStatus === 'Sakit'
-                                ? 'background-color: var(--theme-tint-blue, #bfdbfe); color: var(--theme-blue, #1e3a8a);'
-                                : 'background-color: var(--theme-tint-green, #bbf7d0); color: var(--theme-green, #166534);';
+                                ? 'background-color: var(--attendance-sick-bg, #bfdbfe); color: var(--attendance-sick-text, #1e3a8a);'
+                                : 'background-color: var(--attendance-leave-bg, #bbf7d0); color: var(--attendance-leave-text, #166534);';
                             if (!sakitBerkuota) {
                                 if (jamFloat <= 14.0) {
                                     klr1 = jamStr;
@@ -2669,8 +2880,8 @@
                             } else {
                                 klr2 = jamStr;
                                 if (isKoreksi) bgK2 = warnaKoreksiHariIni;
-                                else if (isAutoKeluar && status.includes('Penalti')) bgK2 = "background: var(--theme-soft, #e2e8f0); color: var(--theme-text, #334155);";
-                                else if (isAutoKeluar) bgK2 = "background: var(--theme-tint-blue, #e0f2fe); color: var(--theme-blue, #0369a1);";
+                                else if (isAutoKeluar && status.includes('Penalti')) bgK2 = "background: var(--attendance-exit-penalty-bg, #e2e8f0); color: var(--attendance-exit-penalty-text, #334155);";
+                                else if (isAutoKeluar) bgK2 = "background: var(--attendance-forgot-exit-bg, #e0f2fe); color: var(--attendance-forgot-exit-text, #075985);";
                             }
                             adaKeluar = true;
                             if (detikSesiTerbuka !== null && detikEvent > detikSesiTerbuka) {
@@ -2687,7 +2898,7 @@
                     });
 
                     if (msk1 === "-" && msk2 === "-" && (klr1 !== "-" || klr2 !== "-")) {
-                        msk1 = "13:30:00"; bgM1 = "background: #fef08a; color: var(--theme-amber, #854d0e);"; // Kuning Lupa Masuk
+                        msk1 = "13:30:00"; bgM1 = "background: var(--attendance-late-bg, #fef08a); color: var(--attendance-late-text, #713f12);"; // Kuning Lupa Masuk
                         detikMasukPertama = (13 * 60 + 30) * 60;
                         detikMasukPagiPertama = detikMasukPertama;
                         ketList.push("Lupa Masuk (Auto 13:30:00)");
@@ -2710,7 +2921,7 @@
                     if (isiSisaHariSakit && msk2 === '-' && detikMasukPagiPertama !== null && detikMasukPagiPertama <= batasMasukSetelahIstirahatDetik) {
                         detikMasukSetelahIstirahat = batasMasukSetelahIstirahatDetik;
                         msk2 = formatJamMenitPayroll(batasMasukSetelahIstirahatDetik / 60);
-                        bgM2 = 'background-color: var(--theme-tint-blue, #bfdbfe); color: var(--theme-blue, #1e3a8a);';
+                        bgM2 = 'background-color: var(--attendance-sick-bg, #bfdbfe); color: var(--attendance-sick-text, #1e3a8a);';
                     }
 
                     // Tanpa checkpoint siang, potongan berjalan dari 13:30:00 sampai
@@ -2773,7 +2984,7 @@
                             txtLemburJam = formatDurasiDetikPayroll(totalDetikLembur);
                         }
                     }
-                    if (potonganIstirahatHariIniDetik > 0) {
+                    if (!gajiPokokTetap && potonganIstirahatHariIniDetik > 0) {
                         potHariIni += potonganIstirahatHariIniDetik * upahPerDetik;
                         ketList.push('Potongan Setelah Istirahat (' + formatDurasiDetikPayroll(potonganIstirahatHariIniDetik) + ')');
                     }
@@ -2787,42 +2998,40 @@
                         totalDetikKerjaHariIni = totalDetikRegulerHariIni + totalDetikLemburHariIni;
                         if (klr2 === '-') {
                             klr2 = formatJamMenitPayroll(kebijakanKerja.selesaiMenit);
-                            bgK2 = 'background-color: var(--theme-tint-blue, #bfdbfe); color: var(--theme-blue, #1e3a8a);';
+                            bgK2 = 'background-color: var(--attendance-sick-bg, #bfdbfe); color: var(--attendance-sick-text, #1e3a8a);';
                         }
                         ketList.push('Sakit (Kuota Tersedia, Sisa Hari Terisi Otomatis)');
                     }
-                } else if (!isHariLibur && !isFutureDate) {
+                } else if (!gajiPokokTetap && !isHariLibur && !isFutureDate) {
                     // LOGIKA ALPA
                     isAlpa = true; countAlpa++;
                     ketList.push("Alpa (Tanpa Keterangan)");
                 }
 
-                // Deteksi Input Tanggal Luar Kota dari Admin
-                if (arrLuarKota.includes(i)) isPokok2x = true;
-
                 let txtJam = totalDetikKerjaHariIni > 0 ? formatDurasiDetikPayroll(totalDetikKerjaHariIni) : "-";
                 let upahHariIniStr = "-";
-                if (isHadir) {
+                if (isHadir && !gajiPokokTetap) {
                     // Total upah hadir tetap bruto untuk ringkasan. Kolom harian
                     // menampilkan upah pokok setelah potongan hari ini, sebelum lembur.
-                    const pokokHarianX2 = isPokok2x || isHariLibur;
+                    const pokokHarianX2 = isLuarKota || isHariLibur;
                     const upahPokokHarianDibayar = upahRegulerHariIni * (pokokHarianX2 ? 2 : 1);
                     totalUpahHadir += upahPokokHarianDibayar;
                     upahHariIniStr = formatRp(upahPokokHarianDibayar - potHariIni);
 
                     if (pokokHarianX2) {
                         const alasanX2 = [];
-                        if (isPokok2x) alasanX2.push('Luar Kota');
+                        if (isLuarKota) alasanX2.push('Luar Kota');
                         if (isAhad) alasanX2.push('Hari Ahad');
                         if (isLiburTambahan) alasanX2.push('Libur Tambahan');
                         ketList.push('Upah pokok harian x2 (' + alasanX2.join(', ') + ')');
                     }
                 }
 
+                if (gajiPokokTetap) potHariIni = 0;
                 totalPotongan += potHariIni; totalLembur += lemHariIni;
                 let uniqueKet = [...new Set(ketList)];
-                let infoStr = uniqueKet.join('<br>') || "-";
-                if (!isHariLibur && !isFutureDate) {
+                let infoStr = uniqueKet.map(teks => String(teks).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')).join('<br>') || "-";
+                if (!gajiPokokTetap && !isHariLibur && !isFutureDate) {
                     const rawWaktu = [msk1, klr1, msk2, klr2].join(' | ');
                     const rekonsiliasi = '<span style="display:block; margin-top:5px; color: var(--theme-muted, #475569); font-size:10px;">' +
                         '<strong>Rekonsiliasi:</strong> Raw ' + rawWaktu +
@@ -2838,7 +3047,7 @@
                 let rowBg = i%2===0 ? "background: var(--theme-soft, #f1f5f9);" : "background: var(--theme-surface, #ffffff);"; // Default Belang
                 let globalCellBg = "";
                 if (isHariLibur) {
-                    rowBg = "background-color: var(--theme-tint-red, #fecdd3); color: var(--theme-purple, #9f1239);"; // Pink untuk Ahad dan libur tambahan.
+                    rowBg = "background-color: var(--attendance-holiday-bg, #fecdd3); color: var(--attendance-holiday-text, #881337);"; // Pink untuk Ahad dan libur tambahan.
                 }
 
                 // 1. Standarkan teks kolom status agar normal (tanpa warna-warni teks).
@@ -2848,11 +3057,11 @@
                 let bgWaktuKhusus = "";
                 if (!isHariLibur) {
                     if (isAlpa) {
-                        bgWaktuKhusus = "background-color: #1e293b; color: #ffffff;"; // Hitam, teks putih.
+                        bgWaktuKhusus = "background-color: var(--attendance-absent-bg, #1e293b); color: var(--attendance-absent-text, #ffffff);"; // Hitam, teks putih.
                     } else if (isSakitExplicit && !statusMenutupSesiFisik) {
-                        bgWaktuKhusus = "background-color: var(--theme-tint-blue, #bfdbfe); color: var(--theme-blue, #1e3a8a);"; // Biru.
+                        bgWaktuKhusus = "background-color: var(--attendance-sick-bg, #bfdbfe); color: var(--attendance-sick-text, #1e3a8a);"; // Biru.
                     } else if (isIzinExplicit && !statusMenutupSesiFisik) {
-                        bgWaktuKhusus = "background-color: var(--theme-tint-green, #bbf7d0); color: var(--theme-green, #166534);"; // Hijau.
+                        bgWaktuKhusus = "background-color: var(--attendance-leave-bg, #bbf7d0); color: var(--attendance-leave-text, #166534);"; // Hijau.
                     }
                 }
 
@@ -2916,6 +3125,7 @@
                 roleProfilPoin === 'admin_raha' && cabangProfilPoin === 'Raha' &&
                 normalisasiNamaProfilPayroll_(profil.Username) === 'admin raha';
             let totalPoinSla = 0;
+            let poinSlaBawaan = 0;
             let poinBonusSyarif = 0;
             let nilaiPerPoin = 10000;
             let labelBonusPoin = 'Bonus Poin SLA';
@@ -2932,11 +3142,13 @@
                 totalPoinSla = sumber.poinSla;
                 labelBonusPoin = 'Bonus Poin SLA Alif (Teknisi)';
             } else if (poinNotaAdminKendari) {
-                totalPoinSla = hitungPoinNotaAdminKendari_(tiketSumberPoin, bulanTahun);
+                const sumber = typeof poinNotaAdminKendari_ !== 'undefined' ? poinNotaAdminKendari_ : null;
+                totalPoinSla = sumber?.periode === bulanTahun && Number.isSafeInteger(sumber.poin) && sumber.poin >= 0
+                    ? sumber.poin : hitungPoinNotaAdminKendari_(tiketSumberPoin, bulanTahun);
                 nilaiPerPoin = 2500;
                 labelBonusPoin = 'Bonus Poin Nota iPOS';
             } else if (poinNauraRaha || salesArdanRaha) {
-                const poinRaha = hitungPoinTeknisiRaha_(tiketSumberPoin, globalUsers, bulanTahun);
+                const poinRaha = hitungPoinTeknisiRaha_(tiketSumberPoin, globalUsers, bulanTahun, profil.Username);
                 const sumberPoin = poinNauraRaha ? 'abu naura' : 'abu adibah'; const poinPribadi = poinRahaPribadi_ && poinRahaPribadi_.periode === bulanTahun && normalisasiNamaProfilPayroll_(poinRahaPribadi_.pemilik) === namaProfilPoin && normalisasiCabangPayroll(poinRahaPribadi_.cabang) === 'Raha'; const poinTeknisi = poinPribadi ? Number(poinRahaPribadi_.poinTeknisi) || 0 : (poinRaha.perTeknisi[sumberPoin] || 0);
                 totalPoinSla = Math.round((poinTeknisi + Number.EPSILON) * 10) / 10;
                 labelBonusPoin = poinNauraRaha ? 'Bonus Poin SLA Abu Naura (Teknisi)' : 'Bonus Poin SLA Abu Adibah';
@@ -2947,15 +3159,19 @@
             } else {
                 tiketSumberPoin.forEach(t => {
                     if (t['Status'] === 'Selesai' && t['Status Pembayaran'] === 'Lunas') {
-                        let tglTutup = new Date(t['Tanggal Lunas'] || t['Waktu Selesai'] || t[Object.keys(t)[9]]);
-                        if (!isNaN(tglTutup.getTime()) && tglTutup.getFullYear() == thnPilih && String(tglTutup.getMonth()+1).padStart(2,'0') == blnPilih) {
+                        if (periodePoinTiketPayroll_(t, profil.Username) === bulanTahun) {
                             let tekArr = daftarNamaTeknisiPayroll_(t['Teknisi']);
                             const bagianPoin = pembagianPoinTeknisi_(t, tekArr).find(part => normalisasiNamaProfilPayroll_(part.name) === normalisasiNamaProfilPayroll_(namaTarget));
                             if (bagianPoin) {
                                 let poinTiket = parseFloat(t['Bobot Poin']) || 0;
                                 let isVeto = String(t['Veto Admin'] || '').trim().toLowerCase() === 'ya';
                                 if (poinTiket > 0 && (t['Status SLA'] === 'TERPENUHI' || isVeto)) {
-                                    totalPoinSla += poinTiket * bagianPoin.ratio;
+                                    const poin = poinTiket * bagianPoin.ratio;
+                                    totalPoinSla += poin;
+                                    const periodeAsal = periodePoinTiketPayroll_(t);
+                                    if (periodeAsal && periodeAsal < bulanTahun) {
+                                        poinSlaBawaan += poin;
+                                    }
                                 }
                             }
                         }
@@ -2981,6 +3197,23 @@
                 totalPoinSla = 0;
                 labelBonusPoin = 'Bonus Poin SLA (masuk slip Abu Abdillah)';
             }
+            let bonusAsyahrul = null;
+            if (bulanTahun >= '2026-11' && poinNotaAdminKendari && profil.Username === 'admin') {
+                const sumber = typeof poinAsyahrulAdmin_ !== 'undefined' ? poinAsyahrulAdmin_ : null;
+                if (!sumber || sumber.periode !== bulanTahun || sumber.username !== 'admin' ||
+                    normalisasiNamaProfilPayroll_(sumber.pemilik) !== 'abu abid' || sumber.sumberUsername !== 'asyahrul' ||
+                    normalisasiNamaProfilPayroll_(sumber.sumberNama) !== 'asyahrul mubarak' ||
+                    !Number.isFinite(sumber.poinSla) || sumber.poinSla < 0) {
+                    throw new Error('Data poin bonus Asyahrul Mubarak belum siap untuk periode ini. Muat ulang data payroll.');
+                }
+                const nilaiPerPoinTeknisi = 10000;
+                bonusAsyahrul = { poin: sumber.poinSla, nilaiPerPoin: nilaiPerPoinTeknisi,
+                    nominal: Math.round(sumber.poinSla * nilaiPerPoinTeknisi) };
+            }
+            if (bulanTahun >= '2026-11' && namaProfilPoin === 'asyahrul mubarak' && roleProfilPoin === 'teknisi' && profil.Username === 'asyahrul') {
+                totalPoinSla = 0;
+                labelBonusPoin = 'Bonus Poin SLA (masuk slip Abu Abid)';
+            }
             const totalBonusPoin = totalPoinSla * nilaiPerPoin;
             const tampilkanInsentifPostingan = bulanTahun >= '2026-10' && profil.Username === 'juna' &&
                 namaProfilPoin === 'juna' && roleProfilPoin === 'sales';
@@ -3001,8 +3234,8 @@
             }
 
             // === SISTEM PENALTI KEDISIPLINAN ALFACOM (REVISI SKENARIO A, B, C) ===
-            let totalTelatIzin = countTelatPagi + countIzin;
-            let isMelanggarDisiplin = (totalTelatIzin > 3) || (countAlpa > 2);
+            const totalTelatIzinPenuh = countTelatPagi + countIzinFull;
+            const isMelanggarDisiplin = totalTelatIzinPenuh > 3 || countAlpa > 2;
 
             // SKENARIO C: Pegawai berikut belum memiliki akad penalti kedisiplinan.
             let namaPegawaiKecil = String(namaTarget).trim().toLowerCase();
@@ -3018,16 +3251,18 @@
                 ['rendi', 'wawan'].includes(namaProfilPoin);
             const adminAlifTanpaBonusRaha = profilRaha && namaProfilPoin === 'alif' &&
                 ['admin', 'admin_raha'].includes(roleProfilPoin);
-            if (profilRaha) {
+            if (gajiPokokTetap) {
+                arrayTunjangan = arrayTunjangan.filter(t => !/\b(?:disiplin|kedisiplinan|kehadiran|tepat waktu)\b/.test(normalisasiNamaProfilPayroll_(t.nama)));
+            } else if (profilRaha) {
                 // Tiga bonus Raha dihitung dari aturan bulanan, bukan nominal profil.
                 // Item lama dengan nama setara dikeluarkan agar tidak terbayar ganda.
                 arrayTunjangan = arrayTunjangan.filter(t => !jenisBonusRahaPayroll_(t.nama));
-                if (!teknisiTanpaBonusBulananRaha && !adminAlifTanpaBonusRaha) {
-                    const disiplinTercapai = totalTelatIzin <= 3 && countAlpa <= 2;
+                if (!teknisiTanpaBonusBulananRaha && !adminAlifTanpaBonusRaha && countDiLuarMasaKerja < totalHariBulanIni) {
+                    const disiplinTercapai = !isMelanggarDisiplin;
                     arrayTunjangan.push({
                         nama: disiplinTercapai
-                            ? 'Bonus Disiplin Raha (Izin + Telat ≤3x, Alpa ≤2 hari)'
-                            : `Bonus Disiplin Raha (Hangus: ${countIzin}x Izin, ${countTelatPagi}x Telat, ${countAlpa}x Alpa)`,
+                            ? 'Bonus Disiplin Raha (Izin Penuh + Telat ≤3x, Alpa ≤2 hari)'
+                            : `Bonus Disiplin Raha (Hangus: ${countIzinFull}x Izin Penuh, ${countTelatPagi}x Telat, ${countAlpa}x Alpa)`,
                         nominal: disiplinTercapai ? 100000 : 0
                     });
                     arrayTunjangan.push({ nama: 'Sholat 5 Waktu', nominal: 100000 });
@@ -3040,7 +3275,7 @@
                 if (bonusDisiplinTerdaftar.length > 0) {
                     // SKENARIO A: Semua komponen bonus disiplin hangus, tanpa denda tambahan.
                     bonusDisiplinTerdaftar.forEach(bonusDisiplin => {
-                        bonusDisiplin.nama = `Bonus Disiplin (Hangus: ${countTelatPagi}x Telat, ${countIzin}x Izin, ${countAlpa}x Alpa)`;
+                        bonusDisiplin.nama = `Bonus Disiplin (Hangus: ${countTelatPagi}x Telat, ${countIzinFull}x Izin Penuh, ${countAlpa}x Alpa)`;
                         bonusDisiplin.nominal = 0;
                     });
                 } else {
@@ -3051,7 +3286,7 @@
 
             let bonusKehadiranPenuh = 0;
             const cabangBonusKehadiran = cabangBonusKehadiranPayroll_(profil);
-            if (['Kendari', 'Semua'].includes(cabangBonusKehadiran) && bulanTahun >= '2026-10' && (parseFloat(gapokRaw) || 0) > 0) {
+            if (!gajiPokokTetap && ['Kendari', 'Semua'].includes(cabangBonusKehadiran) && bulanTahun >= '2026-10' && (parseFloat(gapokRaw) || 0) > 0 && countDiLuarMasaKerja < totalHariBulanIni) {
                 // Bonus ini terpisah dari bonus/denda disiplin lama dan berlaku
                 // untuk profil bergaji cabang Kendari dan Semua.
                 const periodeWita = new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 7);
@@ -3070,18 +3305,21 @@
             // Hitung ulang sesudah evaluasi seluruh bonus bulanan.
             totalTunjanganTetap = arrayTunjangan.reduce((total, t) => total + (parseFloat(t.nominal) || 0), 0);
             totalPotongan += dendaDisiplin;
+            if (gajiPokokTetap) totalUpahHadir = countDiLuarMasaKerja < totalHariBulanIni ? gajiPokok : 0;
 
             let feeMarketing = variabelPayroll.fee;
             let kasbon = variabelPayroll.kasbon;
             let totalBersih = totalUpahHadir - totalPotongan + totalLembur + totalBonusPoin +
-                totalBonusPoinTeknisiRaha + totalInsentifPostingan + totalTunjanganTetap + feeMarketing - kasbon;
+                (bonusAsyahrul?.nominal || 0) + totalBonusPoinTeknisiRaha + totalInsentifPostingan + totalTunjanganTetap + feeMarketing - kasbon;
 
-            return { profil, gajiPokok, upahPerHari, upahPerJam, countKehadiran, totalUpahHadir, totalPotongan, totalLembur,
-                totalBonusPoin, totalPoinSla, nilaiPerPoin, labelBonusPoin, poinBonusSyarif, totalPoinTeknisiRaha,
+            return { profil, gajiPokok, gajiPokokTetap, upahPerHari, upahPerJam, countKehadiran, totalUpahHadir, totalPotongan, totalLembur,
+                totalBonusPoin, totalPoinSla, poinSlaBawaan, nilaiPerPoin, labelBonusPoin, poinBonusSyarif, bonusAsyahrul, totalPoinTeknisiRaha,
                 jumlahPostinganKpi, totalInsentifPostingan, tampilkanInsentifPostingan,
                 totalBonusPoinTeknisiRaha, tampilkanPoinTeknisiRaha: salesArdanRaha, totalTunjanganTetap,
                 feeMarketing, kasbon, luarKota: variabelPayroll.luarKota, arrayTunjangan, dendaDisiplin,
-                countTelatPagi, countIzin, countIzinFull, countAlpa, bonusKehadiranPenuh, pegawaiBaru, countSebelumMulai, hariWajibHadir: pegawaiBaru ? hariWajibHadir : hariKerjaEfektif, tanggalMulaiAbsensi: statusPegawaiBaru.tanggalMulai, totalBersih, barisHTML };
+                countTelatPagi, countIzin, countIzinFull, countAlpa, bonusKehadiranPenuh, pegawaiBaru, countSebelumMulai,
+                hariWajibHadir: pegawaiBaru || countDiLuarMasaKerja ? hariWajibHadir : hariKerjaEfektif,
+                tanggalMulaiAbsensi: statusPegawaiBaru.tanggalMulai, tanggalEfektifResign, countDiLuarMasaKerja, totalBersih, barisHTML };
         }
 
         function buatKartuAbsensiMobile_() {
@@ -3097,6 +3335,10 @@
                 ['Total jam', 5], ['Upah harian setelah potongan', 6],
                 ['Lembur', 8], ['Potongan', 9], ['Status / keterangan', 7, false, true]
             ];
+            // Shorthand backgrounds with CSS variables do not expand into
+            // style.backgroundColor. Copy the variable itself so theme changes
+            // also update the mobile cards without rebuilding attendance.
+            const latarAbsensi = elemen => elemen.style.backgroundColor || elemen.style.background;
             let jumlahKartu = 0;
             for (const baris of sumber.rows) {
                 const kolom = baris.cells;
@@ -3104,7 +3346,7 @@
                 const kartu = document.createElement('details');
                 kartu.className = 'attendance-day-card';
                 if (baris.style.color) kartu.style.color = baris.style.color;
-                const warnaWaktu = [1, 2, 3, 4].map(indeks => kolom[indeks].style.backgroundColor)
+                const warnaWaktu = [1, 2, 3, 4].map(indeks => latarAbsensi(kolom[indeks]))
                     .find(warna => warna && warna !== 'rgb(255, 255, 255)');
                 const warnaPenanda = warnaWaktu || (baris.style.color ? baris.style.backgroundColor : '');
                 if (warnaPenanda) {
@@ -3141,7 +3383,7 @@
                     const sumberNilai = kolom[indeks];
                     for (const anak of sumberNilai.childNodes) nilai.appendChild(anak.cloneNode(true));
                     if (waktu) {
-                        nilai.style.backgroundColor = sumberNilai.style.backgroundColor ||
+                        nilai.style.backgroundColor = latarAbsensi(sumberNilai) ||
                             (baris.style.color ? baris.style.backgroundColor : '');
                     }
                     if (sumberNilai.style.color) nilai.style.color = sumberNilai.style.color;
@@ -3171,7 +3413,8 @@
                 'Mulai '+(p.mulaiPeriode||'2026-11')+' · Kehadiran: telat pagi ≤3 dan alpa ≤2. Kredit kehadiran dan pencapaian teknisi/sales mulai November 2026. Maksimal 2 kredit per bulan; 6 kredit dari minimal 3 bulan berbeda. Evaluasi sejak tanggal 8 bulan berikutnya.';
             const list=document.getElementById('salary-progress-months');list.replaceChildren();
             (p.evaluasi||[]).slice(0,6).forEach(m=>{const item=document.createElement('div');item.style.cssText='padding:9px 12px;border-radius:8px;background:'+(m.memenuhi_syarat?'#ecfdf5':'#fff1f2')+';font-size:12px;';
-                item.textContent=m.periode+' · '+(m.memenuhi_syarat?(m.dipakai?'Sudah dihitung':'Memenuhi syarat'):'Dilewati')+' · Telat '+m.telat_pagi+', alpa '+m.alpa;list.appendChild(item);});
+                const izin=m.izin==null?'':', izin '+m.izin+' (telat + izin '+(m.telat_pagi+m.izin)+'/3)';
+                item.textContent=m.periode+' · '+(m.memenuhi_syarat?(m.dipakai?'Sudah dihitung':'Memenuhi syarat'):'Dilewati')+' · Telat '+m.telat_pagi+izin+', alpa '+m.alpa;list.appendChild(item);});
             if(!(p.evaluasi||[]).length){const note=document.createElement('p');note.textContent='Belum ada bulan yang selesai dievaluasi.';note.style.cssText='margin:0;color:#64748b;font-size:12px;';list.appendChild(note);}
             if(p.kreditBulanan?.length){list.replaceChildren();p.kreditBulanan.forEach(m=>{const item=document.createElement('div');item.style.cssText='padding:9px 12px;border-radius:8px;background:#ecfdf5;font-size:12px;';item.textContent=m.periode+' · '+m.kredit+' kredit · Kehadiran '+(m.kehadiran?1:0)+' · Performa '+(m.performa?1:0)+(m.dipakai?' · sudah dipakai':'');list.appendChild(item);});}
             const history=document.getElementById('salary-progress-history');history.replaceChildren();
@@ -3198,12 +3441,20 @@
             document.getElementById('res-nama').innerText = data.profil['Nama Asli'] || namaTarget;
             document.getElementById('res-role').innerText = String(data.profil.Role || 'Staff').toUpperCase();
             const infoPegawaiBaru = document.getElementById('info-pegawai-baru');
-            infoPegawaiBaru.hidden = !data.pegawaiBaru;
-            infoPegawaiBaru.textContent = data.pegawaiBaru
+            infoPegawaiBaru.hidden = !data.pegawaiBaru && !data.gajiPokokTetap;
+            infoPegawaiBaru.textContent = data.gajiPokokTetap
+                ? 'Gaji pokok bulanan tetap tanpa syarat absensi, bonus disiplin, atau potongan disiplin.'
+                : data.pegawaiBaru
                 ? 'Pegawai baru (mulai absensi ' + data.tanggalMulaiAbsensi.split('-').reverse().join('/') + '). Tanggal sebelum mulai tidak dihitung alpa atau dikenai potongan gaji. Denda kedisiplinan Rp300.000 dan bonus kehadiran penuh Rp200.000 tidak diterapkan pada bulan ini.'
+                : '';
+            const infoPegawaiResign = document.getElementById('info-pegawai-resign');
+            infoPegawaiResign.hidden = !data.countDiLuarMasaKerja;
+            infoPegawaiResign.textContent = data.countDiLuarMasaKerja
+                ? 'Resign efektif ' + data.tanggalEfektifResign.split('-').reverse().join('/') + '. Mulai tanggal ini, hari di luar masa kerja dikecualikan dari Alpa.'
                 : '';
             renderProgramGaji_(data.profil);
             document.getElementById('res-gapok').innerText = formatRp(data.gajiPokok);
+            document.getElementById('res-upah-jam-row').hidden = data.gajiPokokTetap;
             document.getElementById('res-upah-jam').innerText = formatRp(data.upahPerJam) + " / Jam";
             if (data.gajiPokok === 0 && penggunaBolehKelolaPayroll_()) {
                 showToast('Gaji pokok ' + namaTarget + ' masih Rp0 di profil pegawai. Tetapkan nominal sebelum slip dipakai untuk pembayaran.', 'warning');
@@ -3212,6 +3463,8 @@
             document.getElementById('tabel-absen').innerHTML = data.barisHTML;
             buatKartuAbsensiMobile_();
             document.getElementById('sum-hadir').innerText = formatRp(data.totalUpahHadir);
+            document.getElementById('sum-hadir-title').textContent = data.gajiPokokTetap ? 'Gaji Pokok Tetap' : 'Upah Kehadiran (Sebelum Potongan)';
+            document.getElementById('sum-hadir-days').hidden = data.gajiPokokTetap;
             document.getElementById('count-hadir').innerText = data.countKehadiran;
             document.getElementById('count-wajib').innerText = data.hariWajibHadir;
 
@@ -3222,7 +3475,8 @@
             let manualBonusHtml = '';
             if (data.arrayTunjangan.length > 0) {
                 data.arrayTunjangan.forEach(t => {
-                    manualBonusHtml += `<div style="display:flex; justify-content:space-between; margin-bottom:5px; border-bottom: 1px dotted var(--theme-border, #cbd5e1); padding-bottom:5px;"><span style="color: var(--theme-muted, #475569);">${t.nama}</span><strong style="color: var(--success);">+ ${formatRp(t.nominal)}</strong></div>`;
+                    const nama = String(t.nama).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    manualBonusHtml += `<div style="display:flex; justify-content:space-between; margin-bottom:5px; border-bottom: 1px dotted var(--theme-border, #cbd5e1); padding-bottom:5px;"><span style="color: var(--theme-muted, #475569);">${nama}</span><strong style="color: var(--success);">+ ${formatRp(t.nominal)}</strong></div>`;
                 });
             }
 
@@ -3238,6 +3492,13 @@
             document.getElementById('sum-poin').innerText = "+ " + formatRp(data.totalBonusPoin);
             document.getElementById('sum-poin-detail').innerText = data.totalPoinSla.toLocaleString('id-ID', { minimumFractionDigits: data.nilaiPerPoin === 2500 ? 0 : 1, maximumFractionDigits: 1 }) + ' poin × ' + formatRp(data.nilaiPerPoin);
             if (data.poinBonusSyarif > 0) document.getElementById('sum-poin-detail').innerText += ' · Syarif: ' + data.poinBonusSyarif.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' poin';
+            if (data.poinSlaBawaan > 0) document.getElementById('sum-poin-detail').innerText += ' · Poin periode sebelumnya: ' + data.poinSlaBawaan.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' poin';
+            document.getElementById('box-bonus-asyahrul').style.display = data.bonusAsyahrul ? 'block' : 'none';
+            if (data.bonusAsyahrul) {
+                document.getElementById('sum-bonus-asyahrul').innerText = '+ ' + formatRp(data.bonusAsyahrul.nominal);
+                document.getElementById('sum-bonus-asyahrul-detail').innerText =
+                    data.bonusAsyahrul.poin.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' poin × ' + formatRp(data.bonusAsyahrul.nilaiPerPoin);
+            }
             document.getElementById('box-postingan-kpi').style.display = data.tampilkanInsentifPostingan ? 'block' : 'none';
             document.getElementById('sum-postingan-kpi').innerText = '+ ' + formatRp(data.totalInsentifPostingan);
             document.getElementById('sum-postingan-kpi-detail').innerText =
@@ -3709,7 +3970,14 @@
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible' && periodeTransferGaji_) pulihkanStatusTransferGaji_();
         });
-        window.addEventListener('pageshow', () => {
+        window.addEventListener('pagehide', event => {
+            if (event.persisted) document.documentElement.style.visibility = 'hidden';
+        });
+        window.addEventListener('pageshow', event => {
+            if (event.persisted) {
+                window.location.reload();
+                return;
+            }
             if (periodeTransferGaji_ && Date.now() >= batasResetTransferGaji_) pulihkanStatusTransferGaji_();
         });
 
@@ -3718,6 +3986,371 @@
                 normalisasiCabangPayroll(profil.Cabang || profil.cabang) ||
                 (String(profil.Role || '').trim().toLowerCase() === 'admin_raha' ? 'Raha' : 'Kendari');
         }
+
+        async function muatRingkasanPembayaranGaji_(periode) {
+            if (!penggunaBolehKelolaRekening_()) return;
+            const ringkasan = { periode, data: null, versiLama: false };
+            ringkasanPembayaranGaji_ = ringkasan;
+            document.getElementById('transfer-reset-info').hidden = true;
+            try {
+                const json = await fetchJsonDenganTimeout_(apiUrl, payloadSesiSlip('getRingkasanPembayaranGaji', { periode }), 'Ringkasan pembayaran gaji');
+                if (json?.status !== 'sukses' || json.periode !== periode || !Array.isArray(json.data)) {
+                    throw new Error('Ringkasan pembayaran gaji tidak valid.');
+                }
+                ringkasan.data = new Map(json.data.map(row => [row.username, row]));
+            } catch (error) {
+                if (ringkasanPembayaranGaji_ !== ringkasan || document.getElementById('pilih-bulan').value !== periode) return;
+                ringkasan.versiLama = /Aksi API tidak dikenal/.test(error.message);
+                document.getElementById('transfer-reset-info').hidden = !ringkasan.versiLama;
+                if (!ringkasan.versiLama) showToast(error.message, 'error');
+            }
+        }
+
+        function hitungRingkasanBayarGaji_(konteks, catatan) {
+            const bersih = catatan?.gajiBersih ?? konteks.gajiBersih;
+            const dibayar = catatan?.lunasLama ? bersih : (catatan?.sudahDibayar ?? 0);
+            const sisa = Math.max(0, bersih - dibayar);
+            const status = catatan?.lunasLama || (bersih > 0 && sisa === 0) ? 'paid' : dibayar > 0 ? 'partial' : 'unpaid';
+            return { bersih, dibayar, sisa, status };
+        }
+
+        function labelStatusPembayaranGaji_(status) {
+            return status === 'paid' ? 'Lunas' : status === 'partial' ? 'Dibayar Sebagian' : 'Belum Dibayar';
+        }
+
+        function buatKontrolPembayaranGaji_(profil, row, cell, periode, gajiBersih, perbaruiTotal) {
+            if (!penggunaBolehKelolaRekening_() || !profil.Username) return;
+            const sumber = ringkasanPembayaranGaji_;
+            if (sumber?.periode === periode && sumber.versiLama) {
+                buatTandaTransferGaji_(profil, row, cell);
+                return;
+            }
+            const meta = document.createElement('div');
+            meta.className = 'payroll-payment-meta';
+            cell.appendChild(meta);
+            if (sumber?.periode !== periode || !sumber.data) {
+                meta.textContent = 'Pembayaran belum termuat';
+                return;
+            }
+            const konteks = { periode, username: profil.Username, nama: profil['Nama Asli'], cabang: cabangRekapPayroll_(profil), gajiBersih: Math.round(gajiBersih) };
+            const badge = document.createElement('span');
+            badge.className = 'payroll-payment-status';
+            const saldo = document.createElement('small');
+            const tombol = document.createElement('button');
+            tombol.type = 'button';
+            tombol.className = 'payroll-payment-action';
+            konteks.perbaruiBaris = (catatan) => {
+                const bayar = hitungRingkasanBayarGaji_(konteks, catatan);
+                badge.dataset.status = bayar.status;
+                badge.textContent = labelStatusPembayaranGaji_(bayar.status);
+                saldo.textContent = 'Sisa ' + formatRp(bayar.sisa);
+                tombol.textContent = bayar.sisa > 0 ? 'Tambah Pembayaran' : 'Riwayat Pembayaran';
+                tombol.setAttribute('aria-label', tombol.textContent + ' ' + konteks.nama);
+                row.classList.toggle('payroll-transfer-paid', bayar.status === 'paid');
+                perbaruiTotal(catatan?.gajiBersih ?? gajiBersih);
+            };
+            konteks.perbaruiBaris(sumber.data.get(konteks.username));
+            tombol.addEventListener('click', () => bukaPembayaranGaji_(konteks));
+            meta.append(badge, saldo, tombol);
+        }
+
+        function paymentUi_(name) { return document.getElementById('payment-' + name); }
+
+        function mintaPembayaranGaji_(action, konteks, extra = {}) {
+            return fetchJsonDenganTimeout_(apiUrl, payloadSesiSlip(action, {
+                periode: konteks.periode, usernameTarget: konteks.username, ...extra
+            }), 'Pembayaran gaji');
+        }
+
+        function validasiRiwayatBayarGaji_(json, konteks) {
+            const data = json?.data;
+            if (json?.status !== 'sukses' || json.periode !== konteks.periode || json.username !== konteks.username ||
+                !Array.isArray(data?.riwayat) || !Number.isSafeInteger(data.sudahDibayar) || data.sudahDibayar < 0 ||
+                (data.gajiBersih !== null && (!Number.isSafeInteger(data.gajiBersih) || data.gajiBersih < data.sudahDibayar))) {
+                throw new Error('Riwayat pembayaran tidak valid. Muat ulang rekap gaji.');
+            }
+            return data;
+        }
+
+        function renderRiwayatBayarGaji_(konteks, data) {
+            konteks.riwayat = data;
+            const catatan = { ...data, lunasLama: konteks.lunasLama };
+            const bayar = hitungRingkasanBayarGaji_(konteks, catatan);
+            paymentUi_('net').textContent = formatRp(bayar.bersih);
+            paymentUi_('paid').textContent = formatRp(bayar.dibayar);
+            paymentUi_('balance').textContent = formatRp(bayar.sisa);
+            const badge = paymentUi_('status');
+            badge.hidden = false;
+            badge.dataset.status = bayar.status;
+            badge.textContent = labelStatusPembayaranGaji_(bayar.status);
+            paymentUi_('form').hidden = bayar.sisa <= 0;
+            paymentUi_('notice').textContent = data.gajiBersih === null && bayar.sisa > 0
+                ? 'Gaji bersih mengikuti slip saat ini. Nilai dikunci saat pembayaran pertama dicatat.'
+                : data.gajiBersih !== null && data.gajiBersih !== konteks.gajiBersih
+                    ? 'Perhitungan slip saat ini ' + formatRp(konteks.gajiBersih) + '. Sisa gaji memakai gaji bersih yang tercatat saat pembayaran pertama.'
+                    : '';
+            const daftar = paymentUi_('history');
+            daftar.replaceChildren();
+            paymentUi_('history-message').textContent = konteks.lunasLama && data.gajiBersih === null
+                ? 'Gaji ditandai ditransfer di rekap lama.'
+                : data.riwayat.length ? '' : 'Belum ada pembayaran tercatat.';
+            for (const transaksi of data.riwayat) {
+                const row = document.createElement('li');
+                const tanggal = document.createElement('time');
+                tanggal.dateTime = transaksi.tanggalBayar;
+                tanggal.textContent = new Date(transaksi.tanggalBayar + 'T00:00:00Z')
+                    .toLocaleDateString('id-ID', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+                const nominal = document.createElement('strong');
+                nominal.textContent = formatRp(transaksi.nominal);
+                const detail = document.createElement('p');
+                detail.textContent = [transaksi.metode === 'tunai' ? 'Tunai' : 'Transfer bank', transaksi.referensi].filter(Boolean).join(' · ');
+                const actions = document.createElement('div');
+                actions.className = 'payment-history-actions';
+                if (transaksi.buktiNama) {
+                    const download = document.createElement('button');
+                    download.type = 'button';
+                    download.className = 'payroll-payment-action';
+                    download.textContent = 'Unduh ' + transaksi.buktiNama;
+                    download.addEventListener('click', () => unduhBuktiPembayaranGaji_(konteks, transaksi, download));
+                    actions.appendChild(download);
+                }
+                const hapus = document.createElement('button');
+                hapus.type = 'button';
+                hapus.className = 'payroll-payment-action payment-delete payment-delete-trigger';
+                hapus.disabled = mutasiPembayaranBerjalan_;
+                hapus.textContent = 'Hapus';
+                hapus.setAttribute('aria-label', 'Hapus pembayaran ' + nominal.textContent + ' tanggal ' + tanggal.textContent);
+                hapus.addEventListener('click', () => {
+                    if (mutasiPembayaranBerjalan_ || konteksPembayaranGaji_ !== konteks) return;
+                    konteks.hapus = { transaksi, tombol: hapus };
+                    paymentUi_('delete-question').textContent = 'Hapus pembayaran ' + nominal.textContent + ' pada ' + tanggal.textContent + '?';
+                    paymentUi_('delete-error').textContent = '';
+                    paymentUi_('delete-box').hidden = false;
+                    paymentUi_('delete-cancel').focus();
+                });
+                actions.appendChild(hapus);
+                row.append(tanggal, nominal, detail, actions);
+                daftar.appendChild(row);
+            }
+            if (ringkasanPembayaranGaji_?.periode === konteks.periode) {
+                ringkasanPembayaranGaji_.data?.set(konteks.username, { ...catatan, riwayat: undefined });
+                konteks.perbaruiBaris(catatan);
+            }
+            if (!catatan.lunasLama && kunciTransferPayroll_?.periode === konteks.periode) {
+                const permanen = kunciTransferPayroll_.usernamePermanen || [];
+                if (bayar.status === 'paid' && data.gajiBersih !== null) {
+                    kunciTransferPayroll_.usernamePermanen = [...new Set([...permanen, konteks.username])];
+                    kunciTransferPayroll_.usernameTerkunci = [...new Set([...kunciTransferPayroll_.usernameTerkunci, konteks.username])];
+                    perbaruiKunciTransferAktif_();
+                } else if (permanen.includes(konteks.username)) {
+                    kunciTransferPayroll_.usernamePermanen = permanen.filter(username => username !== konteks.username);
+                    kunciTransferPayroll_.usernameTerkunci = kunciTransferPayroll_.usernameTerkunci.filter(username => username !== konteks.username);
+                    if (periodeTransferGaji_ === konteks.periode) delete statusTransferGaji_[konteks.username];
+                    perbaruiKunciTransferAktif_();
+                }
+            }
+            perbaruiSisaPembayaranGaji_();
+        }
+
+        async function bukaPembayaranGaji_(baris) {
+            const ringkasan = ringkasanPembayaranGaji_;
+            const dialog = document.getElementById('dialog-pembayaran-gaji');
+            if (dialog.open || !penggunaBolehKelolaRekening_() || ringkasan?.periode !== baris.periode || !ringkasan.data ||
+                document.getElementById('pilih-bulan').value !== baris.periode) return;
+            const konteks = { ...baris, lunasLama: ringkasan.data.get(baris.username)?.lunasLama };
+            konteksPembayaranGaji_ = konteks;
+            paymentUi_('employee').textContent = [konteks.nama, 'Cabang ' + konteks.cabang,
+                new Date(konteks.periode + '-01T00:00:00Z').toLocaleDateString('id-ID', { timeZone: 'UTC', month: 'long', year: 'numeric' })].join(' · ');
+            paymentUi_('form').reset();
+            paymentUi_('form').hidden = true;
+            paymentUi_('status').hidden = true;
+            paymentUi_('date').max = paymentUi_('date').value = tanggalPayrollWita_();
+            for (const name of ['net', 'paid', 'balance']) paymentUi_(name).textContent = '—';
+            for (const name of ['notice', 'feedback', 'error']) paymentUi_(name).textContent = '';
+            paymentUi_('history-message').textContent = 'Memuat riwayat pembayaran…';
+            paymentUi_('history').replaceChildren();
+            tutupKonfirmasiHapusPembayaran_(konteks);
+            dialog.showModal();
+            try {
+                const json = await mintaPembayaranGaji_('getRiwayatPembayaranGaji', konteks);
+                if (konteksPembayaranGaji_ === konteks) renderRiwayatBayarGaji_(konteks, validasiRiwayatBayarGaji_(json, konteks));
+            } catch (error) {
+                if (konteksPembayaranGaji_ === konteks) paymentUi_('history-message').textContent = error.message;
+            }
+        }
+
+        function perbaruiSisaPembayaranGaji_() {
+            const konteks = konteksPembayaranGaji_;
+            if (!konteks?.riwayat) return 0;
+            const input = paymentUi_('amount').value.trim();
+            const nominal = /^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(input) ? Number(input.replaceAll('.', '')) : 0;
+            const sisa = hitungRingkasanBayarGaji_(konteks, konteks.riwayat).sisa;
+            const valid = Number.isSafeInteger(nominal) && nominal > 0 && nominal <= sisa;
+            paymentUi_('projected').textContent = valid ? formatRp(sisa - nominal) : '—';
+            return valid ? nominal : 0;
+        }
+
+        async function bacaBuktiPembayaranGaji_(file) {
+            if (!file) return null;
+            if (file.size <= 0 || file.size > 5 * 1024 * 1024 || file.name.length > 180 ||
+                !['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+                throw new Error('Pilih berkas PDF, JPEG, PNG, atau WebP berukuran maksimal 5 MB.');
+            }
+            const base64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result).split(',')[1]);
+                reader.onerror = reader.onabort = () => reject(new Error('Berkas bukti gagal dibaca.'));
+                reader.readAsDataURL(file);
+            });
+            return { nama: file.name, mime: file.type, base64 };
+        }
+
+        async function unduhBuktiPembayaranGaji_(konteks, transaksi, tombol) {
+            tombol.disabled = true;
+            try {
+                const json = await mintaPembayaranGaji_('unduhBuktiPembayaranGaji', konteks, { id: transaksi.id });
+                const data = json?.data;
+                if (json?.status !== 'sukses' || json.username !== konteks.username || json.periode !== konteks.periode ||
+                    data?.nama !== transaksi.buktiNama || typeof data.base64 !== 'string') throw new Error('Bukti pembayaran tidak valid.');
+                if (konteksPembayaranGaji_ !== konteks) return;
+                const bytes = Uint8Array.from(atob(data.base64), c => c.charCodeAt(0));
+                const url = URL.createObjectURL(new Blob([bytes], { type: data.mime }));
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = data.nama;
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            } catch (error) {
+                if (konteksPembayaranGaji_ === konteks) paymentUi_('feedback').textContent = error.message;
+            } finally {
+                tombol.disabled = false;
+            }
+        }
+
+        function statusMutasiPembayaran_(berjalan) {
+            mutasiPembayaranBerjalan_ = berjalan;
+            for (const id of ['fields', 'close', 'delete-cancel', 'delete-apply']) paymentUi_(id).disabled = berjalan;
+            for (const tombol of paymentUi_('history').querySelectorAll('.payment-delete-trigger')) tombol.disabled = berjalan;
+        }
+
+        function tutupKonfirmasiHapusPembayaran_(konteks, pulihkanFokus = false) {
+            const tombol = konteks?.hapus?.tombol;
+            if (konteks) konteks.hapus = null;
+            paymentUi_('delete-box').hidden = true;
+            paymentUi_('delete-error').textContent = '';
+            if (pulihkanFokus && tombol?.isConnected) tombol.focus();
+        }
+
+        async function hapusPembayaranGaji_() {
+            const konteks = konteksPembayaranGaji_;
+            const transaksi = konteks?.hapus?.transaksi;
+            if (mutasiPembayaranBerjalan_ || !transaksi || !penggunaBolehKelolaRekening_() ||
+                konteks.periode !== document.getElementById('pilih-bulan').value) return;
+            statusMutasiPembayaran_(true);
+            paymentUi_('delete-error').textContent = '';
+            paymentUi_('feedback').textContent = 'Menghapus pembayaran…';
+            try {
+                const json = await mintaPembayaranGaji_('hapusPembayaranGaji', konteks, { id: transaksi.id });
+                const data = validasiRiwayatBayarGaji_(json, konteks);
+                if (data.riwayat.some(row => row.id === transaksi.id)) throw new Error('Penghapusan belum terkonfirmasi. Coba lagi.');
+                tutupKonfirmasiHapusPembayaran_(konteks);
+                renderRiwayatBayarGaji_(konteks, data);
+                paymentUi_('feedback').textContent = 'Pembayaran ' + formatRp(transaksi.nominal) + ' dihapus.';
+                paymentUi_('history-title').focus();
+            } catch (error) {
+                paymentUi_('feedback').textContent = '';
+                paymentUi_('delete-error').textContent = error.message;
+            } finally {
+                statusMutasiPembayaran_(false);
+                if (konteks.hapus) paymentUi_('delete-apply').focus();
+            }
+        }
+
+        async function simpanPembayaranGaji_(event) {
+            event.preventDefault();
+            const konteks = konteksPembayaranGaji_;
+            if (mutasiPembayaranBerjalan_ || !konteks?.riwayat || !penggunaBolehKelolaRekening_() ||
+                konteks.periode !== document.getElementById('pilih-bulan').value) return;
+            tutupKonfirmasiHapusPembayaran_(konteks);
+            const nominal = perbaruiSisaPembayaranGaji_();
+            const errorField = paymentUi_('error');
+            if (!nominal) {
+                errorField.textContent = 'Masukkan nominal lebih dari nol dan paling banyak sebesar sisa gaji.';
+                paymentUi_('amount').focus();
+                return;
+            }
+            if (janjiSimpanVariabelPayroll_ || komponenPayrollKotor_ || tunjanganPayrollKotor_ || operasiBuktiPayroll_) {
+                errorField.textContent = 'Selesaikan dan simpan perubahan slip sebelum mencatat pembayaran.';
+                return;
+            }
+            const tanggalBayar = paymentUi_('date').value;
+            const metode = paymentUi_('method').value;
+            const referensi = paymentUi_('reference').value.trim();
+            const file = paymentUi_('proof').files[0];
+            const bayar = hitungRingkasanBayarGaji_(konteks, konteks.riwayat);
+            statusMutasiPembayaran_(true);
+            errorField.textContent = '';
+            paymentUi_('feedback').textContent = 'Menyimpan pembayaran…';
+            try {
+                const bukti = await bacaBuktiPembayaranGaji_(file);
+                const draft = konteks.draft;
+                const sama = draft && draft.tanggalBayar === tanggalBayar && draft.nominal === nominal &&
+                    draft.metode === metode && draft.referensi === referensi && draft.file === file;
+                const id = sama ? draft.id : crypto.randomUUID();
+                konteks.draft = { id, tanggalBayar, nominal, metode, referensi, file };
+                const json = await mintaPembayaranGaji_('simpanPembayaranGaji', konteks, {
+                    id, tanggalBayar, nominal, metode, referensi, bukti, gajiBersih: bayar.bersih, sudahDibayar: bayar.dibayar
+                });
+                const data = validasiRiwayatBayarGaji_(json, konteks);
+                if (!data.riwayat.some(row => row.id === id)) throw new Error('Konfirmasi pembayaran belum diterima. Periksa riwayat sebelum mencoba kembali.');
+                paymentUi_('form').reset();
+                paymentUi_('date').value = tanggalPayrollWita_();
+                konteks.draft = null;
+                renderRiwayatBayarGaji_(konteks, data);
+                paymentUi_('feedback').textContent = 'Pembayaran ' + formatRp(nominal) + ' tersimpan.';
+            } catch (error) {
+                paymentUi_('feedback').textContent = '';
+                errorField.textContent = error.message;
+                if (/Pembayaran ini sudah dihapus/.test(error.message)) konteks.draft = null;
+                try {
+                    const ulang = await mintaPembayaranGaji_('getRiwayatPembayaranGaji', konteks);
+                    const data = validasiRiwayatBayarGaji_(ulang, konteks);
+                    if (konteks.draft && data.riwayat.some(row => row.id === konteks.draft.id)) {
+                        paymentUi_('form').reset();
+                        paymentUi_('date').value = tanggalPayrollWita_();
+                        konteks.draft = null;
+                        errorField.textContent = '';
+                        paymentUi_('feedback').textContent = 'Pembayaran ' + formatRp(nominal) + ' tersimpan.';
+                    }
+                    renderRiwayatBayarGaji_(konteks, data);
+                    if (paymentUi_('form').hidden && errorField.textContent) paymentUi_('feedback').textContent = errorField.textContent;
+                } catch (readError) {
+                    errorField.textContent += ' Riwayat belum dapat dimuat ulang.';
+                }
+            } finally {
+                statusMutasiPembayaran_(false);
+                if (paymentUi_('form').hidden) paymentUi_('close').focus();
+            }
+        }
+
+        const dialogPembayaranGaji_ = document.getElementById('dialog-pembayaran-gaji');
+        dialogPembayaranGaji_.addEventListener('cancel', (event) => {
+            if (mutasiPembayaranBerjalan_) event.preventDefault();
+            else if (konteksPembayaranGaji_?.hapus) {
+                event.preventDefault();
+                tutupKonfirmasiHapusPembayaran_(konteksPembayaranGaji_, true);
+            }
+        });
+        dialogPembayaranGaji_.addEventListener('close', () => { konteksPembayaranGaji_ = null; });
+        paymentUi_('close').addEventListener('click', () => dialogPembayaranGaji_.close());
+        paymentUi_('cancel').addEventListener('click', () => dialogPembayaranGaji_.close());
+        paymentUi_('delete-cancel').addEventListener('click', () => tutupKonfirmasiHapusPembayaran_(konteksPembayaranGaji_, true));
+        paymentUi_('delete-apply').addEventListener('click', hapusPembayaranGaji_);
+        paymentUi_('amount').addEventListener('input', () => {
+            paymentUi_('error').textContent = '';
+            perbaruiSisaPembayaranGaji_();
+        });
+        paymentUi_('form').addEventListener('submit', simpanPembayaranGaji_);
 
         function generateDashboardRekap() {
             kontrolTransferGaji_.clear();
@@ -3742,20 +4375,33 @@
                 const data = kalkulasiGajiPegawai(u['Nama Asli'], bulanTahun, hk);
                 if(data.countKehadiran > 0 || data.gajiPokok > 0) {
                     const group = kelompok[cabangRekapPayroll_(data.profil)];
-                    group.total += data.totalBersih; group.jumlah++; grandTotal += data.totalBersih;
+                    const catatan = ringkasanPembayaranGaji_?.periode === bulanTahun
+                        ? ringkasanPembayaranGaji_.data?.get(data.profil.Username) : null;
+                    let totalRekap = catatan?.gajiBersih ?? data.totalBersih;
+                    group.total += totalRekap; group.jumlah++; grandTotal += totalRekap;
                     const row = document.createElement('tr');
                     const values = [data.profil['Nama Asli'],String(data.profil.Role).toUpperCase(),data.countKehadiran + ' Hari',
                         formatRp(data.gajiPokok),formatRp(data.totalPotongan + data.kasbon),formatRp(data.totalLembur),
-                        formatRp(data.totalBonusPoin + data.totalBonusPoinTeknisiRaha + data.totalInsentifPostingan + data.totalTunjanganTetap + data.feeMarketing),formatRp(data.totalBersih)];
+                        formatRp(data.totalBonusPoin + (data.bonusAsyahrul?.nominal || 0) + data.totalBonusPoinTeknisiRaha + data.totalInsentifPostingan + data.totalTunjanganTetap + data.feeMarketing),formatRp(totalRekap)];
                     values.forEach((value,index) => {
                         const cell = document.createElement('td');cell.textContent = value;
-                        if(index === 0) {cell.style.textAlign='left';cell.style.fontWeight='bold';buatTandaTransferGaji_(data.profil,row,cell);}
+                        if(index === 0) {cell.style.textAlign='left';cell.style.fontWeight='bold';}
                         if(index === 4) cell.style.color='var(--danger)';
                         if(index === 5 || index === 7) cell.style.color='var(--success)';
                         if(index === 6) cell.style.color='var(--theme-blue, var(--primary))';
                         if(index === 7) {cell.style.fontWeight='bold';cell.style.fontSize='14px';}
                         row.appendChild(cell);
                         if(index === 0) row.appendChild(buatSelRekeningPegawai_(data.profil));
+                    });
+                    buatKontrolPembayaranGaji_(data.profil,row,row.cells[0],bulanTahun,data.totalBersih, bersih => {
+                        if (bersih === totalRekap) return;
+                        const selisih = bersih - totalRekap;
+                        totalRekap = bersih;
+                        group.total += selisih;
+                        grandTotal += selisih;
+                        row.lastElementChild.textContent = formatRp(bersih);
+                        document.getElementById('dash-total-' + group.id).textContent = formatRp(group.total);
+                        document.getElementById('dash-grand-total').textContent = formatRp(grandTotal);
                     });
                     group.tbody.appendChild(row);
                 }
@@ -3790,3 +4436,6 @@
     </script>
 </body>
 </html>
+
+
+

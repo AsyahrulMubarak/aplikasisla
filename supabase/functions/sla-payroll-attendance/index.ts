@@ -9,7 +9,7 @@ async function requireActiveAccountSession(token,base,key){
 const BASE = (Deno.env.get('SUPABASE_URL') || '').replace(/\/$/, '');
 const SECRET_KEYS = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
 const PUBLIC_KEYS = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}');
-const SECRET = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || SECRET_KEYS.default;
+const SECRET = SECRET_KEYS.sla_rotation_20261128 || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || SECRET_KEYS.default;
 const PUBLIC = PUBLIC_KEYS.default || Deno.env.get('SUPABASE_ANON_KEY');
 const BUCKET = 'sla-attendance-private';
 const PAYROLL_EVIDENCE_BUCKET = 'sla-payroll-private';
@@ -27,7 +27,7 @@ const OFFICE = {
 function cors(origin) {
   return { 'Access-Control-Allow-Origin': ORIGINS.has(origin) ? origin : 'https://aplikasisla.vercel.app',
     'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type',
-    'Cache-Control': 'no-store', Vary: 'Origin', 'X-SLA-Revision': 'payroll-grace-seven-days-20261005' };
+    'Cache-Control': 'no-store', Vary: 'Origin', 'X-SLA-Revision': 'payroll-effective-resign-20261202' };
 }
 function reply(data, origin, status = 200) { return Response.json(data, { status, headers: cors(origin) }); }
 function fail(message, origin, status = 200) { return reply({ status: 'gagal', pesan: message }, origin, status); }
@@ -70,7 +70,14 @@ const canAttend = u => u.role === 'direktur' || salaried(u);
 const canOwnSlip = u => canAttend(u);
 const canPayrollManage = u => canAttend(u) && management(u);
 const canManageBranch = (u,target) => u.access === 'Semua' || target === u.branch;
-const canManagePayrollBranch = (u,target) => canPayrollManage(u) && (!!branch(target) || target === 'Semua'); const payrollProfileBranch = value => norm(value) === 'semua' ? 'Semua' : branch(value);
+const payrollProfileBranch = value => norm(value) === 'semua' ? 'Semua' : branch(norm(value));
+const payrollScope = u => payrollProfileBranch(u.access || u.homeBranch || u.branch);
+const payrollBranchOf = p => payrollProfileBranch(p.hak_akses_cabang) || payrollProfileBranch(p.cabang);
+const payrollHomeBranch = p => branch(norm(p.hak_akses_cabang)) || branch(norm(p.cabang));
+const inPayrollScope = (u, target) => !!target && (payrollScope(u) === 'Semua' || target === payrollScope(u));
+const canManagePayrollBranch = (u,target) => canPayrollManage(u) && inPayrollScope(u, target);
+const payrollIdentityColumns = 'username,nama_asli,role,gaji_pokok,hak_akses_cabang,cabang,account_active';
+const activePayrollProfiles = () => allRows('users', 'select=' + payrollIdentityColumns + '&account_active=eq.true&order=username.asc');
 const safePeriod = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || '')) ? String(value) : null;
 const encode = encodeURIComponent;
 function wita(value = new Date()) {
@@ -86,6 +93,20 @@ function payrollPeriodLocked(period, now = new Date()) {
   const [year,month] = period.split('-').map(Number);
   const next = month === 12 ? String(year + 1).padStart(4,'0') + '-01' : period.slice(0,5) + String(month + 1).padStart(2,'0');
   return day(now) >= next + '-08';
+}
+
+function canUseRahaPayrollCorrection(u, period) {
+  return period === '2026-11' && day() === '2026-12-09' && norm(u.username) === 'admin' &&
+    u.role === 'admin' && payrollScope(u) === 'Semua' && canManagePayrollBranch(u, 'Raha');
+}
+function requiresRahaPayrollCorrection(u, period, targetBranch) {
+  if (!payrollPeriodLocked(period)) return false;
+  if (targetBranch === 'Raha' && canUseRahaPayrollCorrection(u, period)) return true;
+  throw new Error('Periode payroll telah dikunci setelah masa tenggang 7 hari.');
+}
+function saveRahaPayrollCorrection(u, period, username, action, data) {
+  return rest('rpc/sla_simpan_koreksi_payroll_raha', '', 'POST', {
+    p_auth_id: u.authId, p_username: username, p_periode: period, p_aksi: action, p_data: data });
 }
 
 const localTime = (d, h, m = 0) => new Date(d + 'T' + String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':00+08:00');
@@ -156,6 +177,24 @@ async function photoUrl(value) {
 }
 async function photos(rows) {
   return Promise.all(rows.map(async row => ({ ...row, bukti_foto: await photoUrl(row.bukti_foto) })));
+}
+async function payrollPhotos(rows) {
+  const paths=[...new Set(rows.map(row=>String(row.bukti_foto||'')).filter(value=>value.startsWith('storage:')).map(value=>value.slice(8)).filter(Boolean))];
+  const signed=new Map(),batches=[];
+  for(let i=0;i<paths.length;i+=100)batches.push(paths.slice(i,i+100));
+  await Promise.all(batches.map(async batch=>{
+    const response=await fetch(BASE+'/storage/v1/object/sign/'+BUCKET,{
+      method:'POST',headers:serviceHeaders('application/json'),body:JSON.stringify({expiresIn:3600,paths:batch}),signal:AbortSignal.timeout(15000)});
+    if(!response.ok)return;
+    const result=await response.json();
+    if(!Array.isArray(result))throw new Error('Format tautan foto absensi tidak valid.');
+    const allowed=new Set(batch);
+    for(const item of result){
+      if(!allowed.has(item.path)||item.error||!item.signedURL)continue;
+      signed.set(item.path,item.signedURL.startsWith('http')?item.signedURL:BASE+'/storage/v1'+item.signedURL);
+    }
+  }));
+  return rows.map(row=>({...row,bukti_foto:String(row.bukti_foto||'').startsWith('storage:')?signed.get(String(row.bukti_foto).slice(8))||'':row.bukti_foto||''}));
 }
 async function uploadPhoto(base64, prefix, actor) {
   if (String(base64 || '').length > Math.ceil(5*1024*1024/3)*4+64) throw new Error('Foto bukti melebihi batas 5 MB.');
@@ -252,21 +291,26 @@ async function effectiveAbsence(rows, start, end, employee = '', cabang = '') {
   });
   for (const p of leaves) {
     if (!['Sakit','Izin'].includes(p.jenis)) continue;
+    const startDay = String(p.tanggal_mulai).slice(0,10);
     const approvedEnd = String(p.tanggal_selesai_disetujui || p.tanggal_selesai || '').slice(0,10);
     let last = p.jenis === 'Sakit' ? day() : (approvedEnd || day());
+    const submittedAt = p.jenis === 'Sakit' && p.waktu_pengajuan ? new Date(p.waktu_pengajuan) : null;
+    const sickStart = submittedAt && Number.isFinite(submittedAt.getTime()) && day(submittedAt) === startDay ? submittedAt : null;
     let returned = p.kembali_bekerja_pada ? new Date(p.kembali_bekerja_pada) : null;
+    if (returned && (!Number.isFinite(returned.getTime()) || (sickStart && returned <= sickStart))) returned = null;
     for (const r of rows) {
       if (r.nama_pegawai !== p.nama_pegawai || !['Masuk','Masuk Setelah Istirahat'].includes(r.tipe_absen) ||
           /Lupa Absen Masuk|Koreksi|Auto/i.test(String(r.status_disiplin || ''))) continue;
       const t=new Date(r.waktu_absen), d=day(t);
-      if (d >= String(p.tanggal_mulai).slice(0,10) && (p.jenis==='Sakit'||d<=approvedEnd) && (!returned || t < returned)) returned=t;
+      if (d >= startDay && (!sickStart || t > sickStart) && (p.jenis==='Sakit'||d<=approvedEnd) && (!returned || t < returned)) returned=t;
     }
     const returnDay = returned ? day(returned) : '';
     if (returnDay && returnDay < last) last=returnDay;
     if (end < last) last=end;
-    for (let d=String(p.tanggal_mulai).slice(0,10); d<=last; d=addDay(d)) {
+    for (let d=startDay; d<=last; d=addDay(d)) {
       if (d<start) continue;
-      const at=localTime(d,8);
+      const scheduledStart=localTime(d,8);
+      const at=d===startDay && sickStart && sickStart>scheduledStart ? sickStart : scheduledStart;
       if (returned && d===returnDay && returned<=at) continue;
       out.push({ id_absen:'ABS-'+p.id_pengajuan+'-'+d.replace(/-/g,''), waktu_absen:at.toISOString(),
         nama_pegawai:p.nama_pegawai,role:p.role,tipe_absen:p.jenis,status_disiplin:'Pengajuan Disetujui',
@@ -281,13 +325,40 @@ async function getAbsence(body,u) {
   const period=safePeriod(body.periode); if (!period) throw new Error('Format periode absensi tidak valid.');
   const next=period.slice(5)==='12' ? String(Number(period.slice(0,4))+1)+'-01' : period.slice(0,5)+String(Number(period.slice(5))+1).padStart(2,'0');
   const own=!management(u);
-  const scope=own?'&nama_pegawai=eq.'+encode(u.name)+absenceBranchScope(u.branch):'';
-  let rows=await allRows('absensi','select=id_absen,waktu_absen,nama_pegawai,role,tipe_absen,keterangan,status_disiplin,bukti_foto,lokasi_maps'+
-    '&waktu_absen=gte.'+encode(period+'-01T00:00:00+08:00')+'&waktu_absen=lt.'+encode(next+'-01T06:00:00+08:00')+
-    scope+'&order=waktu_absen.asc');
-  rows=await effectiveAbsence(rows,period+'-01',addDay(next+'-01',-1),own?u.name:'',own?u.branch:'');
-  rows=await photos(rows);
-  return { status:'sukses',periode:period,data:[HEADERS_ABSEN,...rows.map(r=>[r.waktu_absen,r.nama_pegawai,r.tipe_absen,r.keterangan,r.status_disiplin||'',r.kembali_bekerja_pada||'',r.bukti_foto||'',r.lokasi_maps||''])] };
+  const allowedBranch=own ? u.branch : payrollScope(u);
+  if (!allowedBranch || (body.cabang && (!branch(body.cabang) || (allowedBranch !== 'Semua' && branch(body.cabang) !== allowedBranch))))
+    throw new Error('Cabang absensi tidak sesuai hak akses.');
+  if (own) await requirePersonalPayrollProfile(u, period);
+  const branchScope=allowedBranch==='Semua'?'':absenceBranchScope(allowedBranch);
+  const scope=(own?'&nama_pegawai=eq.'+encode(u.name):'')+branchScope;
+  let allowedHistoryNames;
+  if (!own && allowedBranch !== 'Semua') {
+    const profiles = await activePayrollProfiles();
+    const roster = profiles.filter(p => inPayrollScope(u,payrollBranchOf(p)));
+    allowedHistoryNames = payrollNamesForProfiles(profiles,roster,period);
+  }
+  const previousDate=new Date(period+'-01T00:00:00Z');previousDate.setUTCMonth(previousDate.getUTCMonth()-1);
+  const previous=previousDate.toISOString().slice(0,7);
+  // History is returned only as name presence; prior photos/notes are never sent.
+  // Check the same employee across branches, so a transfer is not a new hire.
+  const historyScope=own?'&nama_pegawai=eq.'+encode(u.name):'';
+  let [rows,history]=await Promise.all([
+    allRows('absensi','select=id_absen,waktu_absen,nama_pegawai,role,tipe_absen,keterangan,status_disiplin,bukti_foto,lokasi_maps'+
+      '&waktu_absen=gte.'+encode(period+'-01T00:00:00+08:00')+'&waktu_absen=lt.'+encode(next+'-01T06:00:00+08:00')+
+      scope+'&order=waktu_absen.asc,id_absen.asc'),
+    allRows('absensi','select=id_absen,waktu_absen,nama_pegawai,tipe_absen,status_disiplin'+
+      '&waktu_absen=gte.'+encode(previous+'-01T00:00:00+08:00')+'&waktu_absen=lt.'+encode(period+'-01T06:00:00+08:00')+
+      historyScope+'&order=waktu_absen.asc,id_absen.asc')
+  ]);
+  [rows,history]=await Promise.all([
+    effectiveAbsence(rows,period+'-01',addDay(next+'-01',-1),own?u.name:'',allowedBranch==='Semua'?'':allowedBranch),
+    effectiveAbsence(history,previous+'-01',addDay(period+'-01',-1),own?u.name:'')
+  ]);
+  const names=[...new Set(history.filter(r=>workDay(r).slice(0,7)===previous).map(r=>norm(r.nama_pegawai))
+    .filter(name=>name&&(!allowedHistoryNames||allowedHistoryNames.has(name))))].sort();
+  rows=await payrollPhotos(rows);
+  return { status:'sukses',periode:period,riwayatBulanSebelumnya:{periode:period,periodeSebelumnya:previous,namaPegawai:names},
+    data:[HEADERS_ABSEN,...rows.map(r=>[r.waktu_absen,r.nama_pegawai,r.tipe_absen,r.keterangan,r.status_disiplin||'',r.kembali_bekerja_pada||'',r.bukti_foto||'',r.lokasi_maps||''])] };
 }
 async function getReview(u) {
   const today=day(), tomorrow=addDay(today);
@@ -316,15 +387,16 @@ async function getReview(u) {
   return {status:'sukses',data:[...result.values()].sort((a,b)=>a.nama.localeCompare(b.nama))};
 }
 async function payrollRows(period, employee='') {
-  const q='select=kunci_payroll,periode,nama_pegawai,fee_marketing,kasbon,tanggal_luar_kota,tanggal_libur_tambahan,diperbarui_pada,diperbarui_oleh'+
+  const q='select=kunci_payroll,periode,nama_pegawai,fee_marketing,kasbon,tanggal_luar_kota,tanggal_libur_tambahan,tunjangan_periode,diperbarui_pada,diperbarui_oleh'+
     '&periode=eq.'+encode(period)+(employee?'&nama_pegawai=eq.'+encode(employee):'')+'&order=nama_pegawai.asc';
   return (await allRows('payroll_bulanan',q)).map(r=>({kunci:r.kunci_payroll,periode:r.periode,namaPegawai:r.nama_pegawai,
     fee:Number(r.fee_marketing)||0,kasbon:Number(r.kasbon)||0,luarKota:r.tanggal_luar_kota||'',liburTambahan:r.tanggal_libur_tambahan||'',
-    diperbaruiPada:r.diperbarui_pada||'',diperbaruiOleh:r.diperbarui_oleh||''}));
+    tunjanganPeriode:r.tunjangan_periode??null,diperbaruiPada:r.diperbarui_pada||'',diperbaruiOleh:r.diperbarui_oleh||''}));
 }
 function ticketTechnicians(value) { return [...new Set(String(value||'').replaceAll(String.fromCharCode(13), ',').replaceAll(String.fromCharCode(10), ',').replaceAll(';', ',').split(',').map(norm).filter(Boolean))]; } function ticketNames(value,name) { return String(value||'').split(/[,;\n]/).some(x=>norm(x)===norm(name)); }
 function pembagianPoinTeknisi_(ticket, legacyNames) {
             const state = ticket && (ticket.penilaian_teknisi || ticket['Penilaian Teknisi']);
+            if (['excluded','review_required'].includes(state?.technicianPoints?.status)) return [];
             if (!state) return legacyNames.map(name => ({ name, ratio: legacyNames.length ? 1 / legacyNames.length : 0 }));
             const members = state.bonusSnapshot && state.bonusSnapshot.members;
             if (!Array.isArray(members) || !members.length || members.length > 32) return [];
@@ -337,48 +409,291 @@ function pembagianPoinTeknisi_(ticket, legacyNames) {
             if (Math.abs(sum - 100) > .000001) return [];
             return members.map(m => ({ name: m.name, ratio: m.share / 100 }));
         }
-function rahaTeamPoints(rows,profiles,period) {
+function ticketPayrollKey(row) {
+  return (branch(row.cabang)||'Kendari')+':'+row.id_tiket;
+}
+function ticketSettlementMonth(row) {
+  const paid=new Date(row.tanggal_lunas||row.waktu_selesai||'');
+  return Number.isFinite(paid.getTime())?day(paid).slice(0,7):null;
+}
+function ticketPayrollMonth(row,recipient,carry) {
+  return carry?.get(ticketPayrollKey(row))?.[recipient]??ticketSettlementMonth(row);
+}
+function isAbuCacaTechnician(profile) {
+  return profile.username==='Abu Caca' && norm(profile.role)==='teknisi';
+}
+const abuCacaCatchUpTickets = ['TKT-143','TKT-144'];
+async function payrollTicketPointCarry(period,profiles) {
+  const usernames=[...new Set(profiles.map(p=>p.username).filter(Boolean))];
+  const carry=new Map();
+  if(!usernames.length||period<'2026-11')return carry;
+  const rows=await rest('rpc/sla_payroll_ticket_point_carry','','POST',{p_period:period+'-01',p_usernames:usernames});
+  const scoped=new Set(usernames);
+  if(!Array.isArray(rows)||rows.some(r=>!r.id_tiket||!branch(r.cabang)||!scoped.has(r.username)||!safePeriod(r.periode)))
+    throw new Error('Periode bonus pelunasan tiket belum dapat dibaca.');
+  for(const row of rows) {
+    const key=ticketPayrollKey(row);
+    if(!carry.has(key))carry.set(key,Object.create(null));
+    carry.get(key)[row.username]=row.periode;
+  }
+  return carry;
+}
+function rahaTeamPoints(rows,profiles,period,recipient,carry) {
   const team=new Set(profiles.filter(r=>norm(r.role)==='teknisi'&&branch(r.hak_akses_cabang)==='Raha').map(r=>norm(r.nama_asli)).filter(Boolean));
   const perTechnician=Object.create(null);let total=0;
   for(const r of rows){
     if(branch(r.cabang)!=='Raha'||r.status!=='Selesai'||r.status_pembayaran!=='Lunas')continue;
-    const paid=new Date(r.tanggal_lunas||r.waktu_selesai||'');if(Number.isNaN(paid.getTime())||day(paid).slice(0,7)!==period)continue;
+    if(ticketPayrollMonth(r,recipient,carry)!==period)continue;
     const points=Number(r.bobot_poin)||0,veto=norm(r.veto_admin)==='ya';if(points<=0||(r.status_sla!=='TERPENUHI'&&!veto))continue;
     for(const part of pembagianPoinTeknisi_(r,ticketTechnicians(r.teknisi))){const name=norm(part.name);if(team.has(name)){const share=points*part.ratio;perTechnician[name]=(perTechnician[name]||0)+share;total+=share;}}
   }
   return {perTechnician,total:Math.round((total+Number.EPSILON)*10)/10};
-} async function getPayroll(body,u) {
+}
+function isAlifAdminRahaPayroll(profile,period,salaryForPeriod=profile.gaji_pokok) {
+  return period>='2026-10' && norm(profile.username)==='admin raha' && norm(profile.nama_asli)==='alif' &&
+    norm(profile.role)==='admin_raha' && branch(profile.hak_akses_cabang||profile.cabang)==='Raha' &&
+    profile.account_active!==false && Number(salaryForPeriod)>0;
+}
+function alifTechnicianBonusPoints(rows,period,recipient,carry) {
+  return technicianPayrollBonusPoints(rows,period,'alif',recipient,carry);
+}
+function technicianPayrollBonusPoints(rows,period,name,recipient,carry) {
+  const seen=new Set();let points=0,count=0;
+  for(const row of rows){
+    const location=branch(row.cabang||'Kendari'),id=String(row.id_tiket||'');
+    if(!location||!id||seen.has(location+':'+id)||row.status!=='Selesai'||row.status_pembayaran!=='Lunas')continue;
+    seen.add(location+':'+id);
+    if(ticketPayrollMonth(row,recipient,carry)!==period)continue;
+    const weight=Number(row.bobot_poin)||0;
+    if(weight<=0||(row.status_sla!=='TERPENUHI'&&norm(row.veto_admin)!=='ya'))continue;
+    const part=pembagianPoinTeknisi_(row,ticketTechnicians(row.teknisi)).find(member=>norm(member.name)===norm(name));
+    if(!part||part.ratio<=0)continue;
+    points+=weight*part.ratio;count++;
+  }
+  return {poinSla:Math.round((points+Number.EPSILON)*10)/10,jumlahTiket:count};
+}
+function loadPayrollBonusTickets(query,period,next) {
+  const start=encode(period+'-01T00:00:00+08:00');
+  const end=encode(next+'-01T00:00:00+08:00');
+  const endPaid=period<'2026-11'?end:encode(next+'-08T00:00:00+08:00');
+  const ordered=query+'&order=id_tiket.asc';
+  return Promise.all([
+    allRows('tiket',ordered+'&tanggal_lunas=gte.'+start+'&tanggal_lunas=lt.'+endPaid),
+    allRows('tiket',ordered+'&tanggal_lunas=is.null&waktu_selesai=gte.'+start+'&waktu_selesai=lt.'+end)
+  ]);
+}
+async function additionalPayrollBonusRows(target,base,period,next) {
+  const other=target==='Raha'?'&or=(cabang.eq.Kendari,cabang.is.null)':'&cabang=eq.Raha';
+  const query=base.replace(/&(?:or=\(cabang\.eq\.Kendari,cabang\.is\.null\)|cabang=eq\.Raha)$/,'')+other;
+  return (await loadPayrollBonusTickets(query,period,next)).flat();
+}
+async function wasAlifTechnicianActiveForPeriod(profile,period) {
+  if(profile.account_active!==false)return true;
+  if(profile.account_sync_pending||!Number.isSafeInteger(profile.account_access_version)||profile.account_access_version<1)return false;
+
+  // An account disabled after this payroll period is still a valid historical
+  // source. Match the confirmed access change to the disabled profile's version.
+  const records=await rest('sla_account_access_audit','select=created_at&target_username=eq.Alif'+
+    '&access_version=eq.'+profile.account_access_version+'&stage=eq.completed&requested_active=eq.false&limit=2');
+  const disabledAt=new Date(records?.[0]?.created_at||'');
+  return Array.isArray(records)&&records.length===1&&Number.isFinite(disabledAt.getTime())&&period<day(disabledAt).slice(0,7);
+}
+async function alifAdminRahaPayrollPoints(profiles,period,target,rows,base,next,loadOtherRows,carry,salaryByUser) {
+  const receivers=profiles.filter(profile=>isAlifAdminRahaPayroll(profile,period,salaryByUser.get(profile.username)?.gajiPeriode??profile.gaji_pokok));
+  if(!receivers.length)return null;
+  if(receivers.length!==1)throw new Error('Profil payroll Admin Raha Alif tidak unik.');
+  let source=profiles.filter(profile=>profile.username==='Alif');
+  if(!source.length)source=await rest('users','select=username,nama_asli,role,account_active,account_access_version,account_sync_pending&username=eq.Alif&limit=2');
+  if(!Array.isArray(source)||source.length!==1||source[0].username!=='Alif'||norm(source[0].nama_asli)!=='alif'||
+      norm(source[0].role)!=='teknisi'||!await wasAlifTechnicianActiveForPeriod(source[0],period))
+    throw new Error('Sumber poin teknisi Alif tidak tersedia atau nonaktif.');
+  const extra=await (loadOtherRows?loadOtherRows():additionalPayrollBonusRows(target,base,period,next));
+  return {periode:period,cabang:'Raha',username:receivers[0].username,pemilik:receivers[0].nama_asli,
+    sumberUsername:source[0].username,...alifTechnicianBonusPoints([...rows,...extra],period,receivers[0].username,carry)};
+}
+function isSyarifManagerPayroll(profile,period) {
+  return period>='2026-10'&&profile.account_active!==false&&Number(profile.gaji_pokok)>0&&
+    norm(profile.username)==='manager'&&norm(profile.nama_asli)==='abu abdillah'&&norm(profile.role)==='manager';
+}
+async function syarifManagerPayrollPoints(profiles,period,target,rows,base,next,loadOtherRows,carry) {
+  const receivers=profiles.filter(profile=>isSyarifManagerPayroll(profile,period));
+  if(!receivers.length)return null;
+  if(receivers.length!==1)throw new Error('Profil payroll Manager Abu Abdillah tidak unik.');
+  let source=profiles.filter(profile=>profile.username==='Syarif');
+  if(!source.length)source=await rest('users','select=username,nama_asli,role,account_active&username=eq.Syarif&limit=2');
+  if(!Array.isArray(source)||source.length!==1||source[0].username!=='Syarif'||norm(source[0].nama_asli)!=='syarifullah'||
+      norm(source[0].role)!=='teknisi'||source[0].account_active===false)
+    throw new Error('Sumber poin bonus teknisi Syarif tidak tersedia atau nonaktif.');
+  const extra=await (loadOtherRows?loadOtherRows():additionalPayrollBonusRows(target,base,period,next));
+  return {periode:period,username:receivers[0].username,pemilik:receivers[0].nama_asli,
+    sumberUsername:source[0].username,sumberNama:source[0].nama_asli,
+    ...technicianPayrollBonusPoints([...rows,...extra],period,source[0].nama_asli,receivers[0].username,carry)};
+}
+async function asyahrulAdminPayrollPoints(profiles, period, next, carry) {
+  if (period < '2026-11') return null;
+  const receivers = profiles.filter(profile => profile.username === 'admin' && norm(profile.nama_asli) === 'abu abid' &&
+    norm(profile.role) === 'admin' && ['Kendari', 'Semua'].includes(payrollBranchOf(profile)) &&
+    profile.account_active !== false && Number(profile.gaji_pokok) > 0);
+  if (!receivers.length) return null;
+  if (receivers.length !== 1) throw new Error('Profil payroll Admin Abu Abid tidak unik.');
+
+  const expectedSource = 'asyahrul';
+  let sources = profiles.filter(profile => profile.username === expectedSource);
+  if (!sources.length) sources = await rest('users', 'select=username,nama_asli,role,account_active&username=eq.asyahrul&limit=2');
+  if (!Array.isArray(sources) || sources.length !== 1 || sources[0].username !== expectedSource ||
+    norm(sources[0].nama_asli) !== 'asyahrul mubarak' || norm(sources[0].role) !== 'teknisi' || sources[0].account_active !== true) {
+    throw new Error('Sumber poin bonus teknisi Asyahrul Mubarak tidak tersedia atau nonaktif.');
+  }
+
+  const query = 'select=id_tiket,status,status_pembayaran,tanggal_lunas,waktu_selesai,teknisi,bobot_poin,veto_admin,status_sla,cabang,penilaian_teknisi' +
+    '&status=eq.Selesai&status_pembayaran=eq.Lunas';
+  const [paid, fallback] = await loadPayrollBonusTickets(query,period,next);
+  const source = sources[0];
+  return { periode: period, username: receivers[0].username, pemilik: receivers[0].nama_asli,
+    sumberUsername: source.username, sumberNama: source.nama_asli,
+    ...technicianPayrollBonusPoints([...paid, ...fallback], period, source.nama_asli,receivers[0].username,carry) };
+}
+function isJunaPostingPayroll(profile,period) {
+  return period>='2026-10'&&profile.account_active!==false&&Number(profile.gaji_pokok)>0&&
+    profile.username==='juna'&&norm(profile.nama_asli)==='juna'&&norm(profile.role)==='sales';
+}
+// Follow the KPI dashboard's monthly 1-10-file cumulative, including its Sunday exclusion.
+// Count unique file IDs per task, never sum the cumulative values displayed on each day.
+function countSalesPostingPayroll(rows,period) {
+  const seen=new Set();let jumlahPostingan=0,jumlahTugas=0;
+  for(const row of rows) {
+    const task=row.record;
+    if(!task||typeof task!=='object')throw new Error('Format tugas postingan KPI tidak valid.');
+    if(task.TaskType!=='sales_upload_harian_1_10'||task.Status!=='selesai'||task.KpiStatus!=='tepat_waktu'||
+        norm(task.AssigneeRole)!=='sales_director')continue;
+    const date=new Date(task.StartedAt||task.CreatedAt||task.CompletedAt);
+    if(!Number.isFinite(date.getTime()))throw new Error('Tanggal tugas postingan KPI tidak valid.');
+    const localDay=day(date);
+    if(localDay.slice(0,7)!==period||new Date(localDay+'T12:00:00Z').getUTCDay()===0)continue;
+    const id=String(row.id||task.Id||'');
+    if(!id)throw new Error('Identitas tugas postingan KPI tidak valid.');
+    if(seen.has(id))continue;
+    seen.add(id);
+    let attachments;
+    try { attachments=JSON.parse(task.AttachmentUrlsJson||'{}'); }
+    catch { throw new Error('Lampiran postingan KPI tidak valid. Muat ulang data payroll.'); }
+    if(!attachments||typeof attachments!=='object'||Array.isArray(attachments))
+      throw new Error('Format lampiran postingan KPI tidak valid.');
+    const files=new Set();
+    for(const group of Object.values(attachments)) {
+      if(!Array.isArray(group))throw new Error('Daftar file postingan KPI tidak valid.');
+      for(const file of group)if(file&&file.id)files.add(String(file.id));
+    }
+    jumlahPostingan+=files.size;jumlahTugas++;
+  }
+  return {jumlahPostingan,jumlahTugas};
+}
+async function junaPostingPayroll(profiles,period) {
+  const receivers=profiles.filter(profile=>isJunaPostingPayroll(profile,period));
+  if(!receivers.length)return null;
+  if(receivers.length!==1)throw new Error('Profil payroll Sales Juna tidak unik.');
+  const rows=await allRows('kpi_tasks','select=id,record&record->>TaskType=eq.sales_upload_harian_1_10'+
+    '&record->>Status=eq.selesai&record->>KpiStatus=eq.tepat_waktu&record->>AssigneeRole=eq.sales_director&order=id.asc');
+  const counts=countSalesPostingPayroll(rows,period);
+  return {periode:period,username:receivers[0].username,pemilik:receivers[0].nama_asli,
+    sumberRole:'sales_director',taskType:'sales_upload_harian_1_10',statusKpi:'tepat_waktu',
+    ...counts,nilaiPerPostingan:5000,totalInsentif:counts.jumlahPostingan*5000};
+}
+function salaryTransferCycle(now=new Date()) {
+  const [year,month,date]=day(now).split('-').map(Number);
+  const cutoff=Math.min(29,new Date(Date.UTC(year,month,0)).getUTCDate());
+  if(date>=cutoff)return `${year}-${String(month).padStart(2,'0')}-${String(cutoff).padStart(2,'0')}`;
+  const previous=new Date(Date.UTC(year,month-1,0));
+  return previous.toISOString().slice(0,8)+String(Math.min(29,previous.getUTCDate())).padStart(2,'0');
+}
+async function payrollTransferLocks(profiles,period) {
+  const cycle=salaryTransferCycle(),names=new Set(profiles.map(profile=>profile.username));
+  const rows=await allRows('sla_transfer_gaji','select=username,sudah_transfer,permanen&or=(siklus_mulai.eq.'+cycle+',permanen.eq.true)'+
+    '&periode=eq.'+encode(period)+'&sudah_transfer=eq.true&order=username.asc');
+  if(rows.some(row=>typeof row.username!=='string'||row.sudah_transfer!==true))throw new Error('Status kunci transfer gaji tidak valid.');
+  const scoped=rows.filter(row=>names.has(row.username));
+  return {periode:period,siklus:cycle,usernameTerkunci:[...new Set(scoped.map(row=>row.username))],
+    usernamePermanen:scoped.filter(row=>row.permanen===true).map(row=>row.username)};
+}
+async function assertPayrollNotTransferred(username,period) {
+  const rows=await rest('sla_transfer_gaji','select=username,sudah_transfer&or=(siklus_mulai.eq.'+salaryTransferCycle()+',permanen.eq.true)'+
+    '&periode=eq.'+encode(period)+'&username=eq.'+encode(username)+'&sudah_transfer=eq.true&limit=1');
+  if(!Array.isArray(rows))throw new Error('Status kunci transfer gaji belum tersedia.');
+  if(rows.length)throw new Error('Slip gaji terkunci karena sudah ditransfer.');
+}
+async function getPayroll(body,u) {
   const period=safePeriod(body.periode); if (!period) throw new Error('Format periode payroll tidak valid.');
   const own=!canPayrollManage(u); if (own&&!canOwnSlip(u)) throw new Error('Akses Slip Gaji belum diizinkan untuk akun ini.');
-  if (own && ['abu naura','abu naurah'].includes(norm(u.name)) && period >= '2026-10' && u.role !== 'teknisi')
-    throw new Error('Mulai Oktober 2026, gaji Abu Naura tersedia melalui akun teknisi Raha.');
   const target=branch(body.cabang||u.branch); if (!target) throw new Error('Cabang payroll tidak valid.');
   if (own&&target!==u.branch) throw new Error('Slip pribadi hanya tersedia pada cabang kerja pegawai.');
   if (!own&&!canManagePayrollBranch(u,target))
     throw new Error('Akses payroll lintas cabang ditolak.');
   const next=period.slice(5)==='12'?String(Number(period.slice(0,4))+1)+'-01':period.slice(0,5)+String(Number(period.slice(5))+1).padStart(2,'0');
-  let users=await allRows('users','select=username,role,nama_asli,email,target_sales_rp,no_wa,gaji_pokok,bonus_tambahan,hak_akses_cabang,cabang'+
-    (own?'&auth_id=eq.'+encode(u.authId):'')+'&order=nama_asli.asc');
+  const rows=await allRows('users','select='+payrollIdentityColumns+',email,target_sales_rp,no_wa,bonus_tambahan,tanggal_efektif_resign&account_active=eq.true'+
+    (own?'&auth_id=eq.'+encode(u.authId):'')+'&order=nama_asli.asc,username.asc');
+  const profiles=own ? await activePayrollProfiles() : rows;
+  if (own) await requirePersonalPayrollProfile(u,period,profiles);
+  const users=rows.filter(r=>r.account_active!==false && (own?r.username===u.username:canManagePayrollBranch(u,payrollBranchOf(r))));
   if (own&&users.length!==1) throw new Error('Profil payroll pegawai tidak ditemukan.');
   const base='select=id_tiket,no_transaksi,status,status_pembayaran,tanggal_lunas,waktu_selesai,teknisi,bobot_poin,veto_admin,status_sla,cabang,penilaian_teknisi'+
     '&status=eq.Selesai&status_pembayaran=eq.Lunas'+(target==='Kendari'?'&or=(cabang.eq.Kendari,cabang.is.null)':'&cabang=eq.Raha');
-  const [paid,fallback]=await Promise.all([
-    allRows('tiket',base+'&tanggal_lunas=gte.'+encode(period+'-01')+'&tanggal_lunas=lt.'+encode(next+'-01')),
-    allRows('tiket',base+'&tanggal_lunas=is.null&waktu_selesai=gte.'+encode(period+'-01')+'&waktu_selesai=lt.'+encode(next+'-01'))]);
+  const abuCacaCatchUp=target==='Kendari'&&users.some(isAbuCacaTechnician)&&['2026-09','2026-11'].includes(period);
+  const [[paid,fallback],carry,olderTickets]=await Promise.all([
+    loadPayrollBonusTickets(base,period,next),payrollTicketPointCarry(period,users),
+    abuCacaCatchUp&&period==='2026-11'
+      ? allRows('tiket',base+'&id_tiket=in.('+abuCacaCatchUpTickets.join(',')+')&order=id_tiket.asc')
+      : []]);
+  const payrollTickets=[...paid,...fallback,...olderTickets.filter(r=>ticketSettlementMonth(r)==='2026-09')];
+  if(abuCacaCatchUp){
+    // Move only Abu Caca's audited September shares to November. The other
+    // recipients retain their original month and all later tickets use normal rules.
+    for(const row of payrollTickets){
+      if(abuCacaCatchUpTickets.includes(row.id_tiket)&&ticketSettlementMonth(row)==='2026-09'){
+        const key=ticketPayrollKey(row);
+        carry.set(key,{...carry.get(key),'Abu Caca':'2026-11'});
+      }
+    }
+  }
   const seen=new Set(),tickets=[];
-  for (const r of [...paid,...fallback]) {
+  for (const r of payrollTickets) {
     if (!r.id_tiket||seen.has(r.id_tiket)||(own&&!pembagianPoinTeknisi_(r,ticketTechnicians(r.teknisi)).some(part=>norm(part.name)===norm(u.name)))) continue;
+    const assignedPeriods=carry.get(ticketPayrollKey(r));
+    if(ticketSettlementMonth(r)!==period&&!Object.values(assignedPeriods||{}).includes(period))continue;
     seen.add(r.id_tiket);tickets.push({'ID Tiket':r.id_tiket,'No Transaksi':r.no_transaksi,'Status':r.status,
       'Status Pembayaran':r.status_pembayaran,'Tanggal Lunas':r.tanggal_lunas,'Waktu Selesai':r.waktu_selesai,
+      'Periode Poin Penerima':assignedPeriods,
       'Penilaian Teknisi':r.penilaian_teknisi,'Teknisi':r.teknisi,'Bobot Poin':r.bobot_poin,'Veto Admin':r.veto_admin,'Status SLA':r.status_sla,'Cabang':r.cabang||target});
   }
-  let poinRahaPribadi=null; const naura=own&&target==='Raha'&&norm(u.name)==='abu naura'&&(period>='2026-10'?u.role==='teknisi':u.role==='admin_raha'||u.role==='admin'); const ardan=own&&target==='Raha'&&norm(u.name)==='ardan'&&u.role==='sales'; if(naura||ardan) { const team=await allRows('users','select=nama_asli,role,hak_akses_cabang&role=eq.teknisi&hak_akses_cabang=eq.Raha'); const points=rahaTeamPoints([...paid,...fallback],team,period); const source=naura?'abu naura':'abu adibah'; poinRahaPribadi={periode:period,cabang:'Raha',pemilik:u.name,poinTeknisi:Math.round(((points.perTechnician[source]||0)+Number.EPSILON)*10)/10,poinTim:ardan?points.total:0}; } const names=new Set(users.map(r=>norm(r.nama_asli)));
-  const salaryByUser=new Map((await salarySummary(users,period)).map(r=>[r.username,r]));
-  return {status:'sukses',periode:period,cabang:target,users:users.map(r=>({'Username':r.username,'Role':r.role,'Nama Asli':r.nama_asli,
-    'Email':r.email,'Target Sales (Rp)':r.target_sales_rp,'No WA':r.no_wa,'Gaji Pokok':salaryByUser.get(r.username)?.gajiPeriode ?? r.gaji_pokok,
-    'Gaji Pokok Saat Ini':r.gaji_pokok,'Program Gaji':salaryProgramApplies(r)?salaryByUser.get(r.username)||null:null,
-    'Bonus Tambahan':r.bonus_tambahan,'Hak_Akses_Cabang':r.hak_akses_cabang,'Cabang':r.cabang})),tickets,poinRahaPribadi,
-    payroll:(await payrollRows(period,own?u.name:'')).filter(r=>names.has(norm(r.namaPegawai)))};
+  let poinRahaPribadi=null; const naura=own&&target==='Raha'&&norm(u.name)==='abu naura'&&(period>='2026-10'?u.role==='teknisi':u.role==='admin_raha'||u.role==='admin'); const ardan=own&&target==='Raha'&&norm(u.name)==='ardan'&&u.role==='sales'; if(naura||ardan) { const team=await allRows('users','select=nama_asli,role,hak_akses_cabang&role=eq.teknisi&hak_akses_cabang=eq.Raha'); const points=rahaTeamPoints([...paid,...fallback],team,period,u.username,carry); const source=naura?'abu naura':'abu adibah'; poinRahaPribadi={periode:period,cabang:'Raha',pemilik:u.name,poinTeknisi:Math.round(((points.perTechnician[source]||0)+Number.EPSILON)*10)/10,poinTim:ardan?points.total:0}; }
+  const names=payrollNamesForProfiles(profiles,users,period);
+  let otherRowsPromise;
+  const loadOtherRows=()=>otherRowsPromise||(otherRowsPromise=additionalPayrollBonusRows(target,base,period,next));
+  const adminNotaKendari=target==='Kendari'?users.find(r=>norm(r.nama_asli)==='abu abid'&&norm(r.role)==='admin'&&payrollBranchOf(r)!=='Raha'):null;
+  const salaryByUserPromise=salarySummary(users,period).then(salaries=>new Map(salaries.map(r=>[r.username,r])));
+  const [salaryByUser,poinAlifAdminRaha,poinSyarifManager,poinAsyahrulAdmin,payroll,postinganJuna,kunciTransferPayroll,poinNotaAdminKendari]=await Promise.all([
+    salaryByUserPromise,
+    salaryByUserPromise.then(salaryByUser=>alifAdminRahaPayrollPoints(users,period,target,[...paid,...fallback],base,next,loadOtherRows,carry,salaryByUser)),
+    syarifManagerPayrollPoints(users,period,target,[...paid,...fallback],base,next,loadOtherRows,carry),
+    asyahrulAdminPayrollPoints(users,period,next,carry),
+    payrollRows(period,own?u.name:''),junaPostingPayroll(users,period),payrollTransferLocks(users,period),
+    adminNotaKendari?rest('rpc/sla_ops_admin_invoice_points','','POST',{p_period:period+'-01',p_username:adminNotaKendari.username}):null]);
+  const allowanceByName=new Map(payroll.filter(r=>r.tunjanganPeriode!=null).map(r=>[norm(r.namaPegawai),r.tunjanganPeriode]));
+  if (canUseRahaPayrollCorrection(u,period) && users.some(r=>payrollBranchOf(r)==='Raha'))
+    kunciTransferPayroll.koreksiRaha=await rest('rpc/sla_koreksi_payroll_raha_scope','','POST',{
+    p_auth_id:u.authId,p_periode:period });
+  const slipUsers=users.map(r=>{
+    const fixedSalary=period>='2026-11'&&isAbuCacaTechnician(r);
+    return {'Username':r.username,'Role':r.role,'Nama Asli':r.nama_asli,'Email':r.email,'Target Sales (Rp)':r.target_sales_rp,
+      'No WA':r.no_wa,'Gaji Pokok':fixedSalary?5000000:salaryByUser.get(r.username)?.gajiPeriode??r.gaji_pokok,
+      'Gaji Pokok Tetap':fixedSalary,'Gaji Pokok Saat Ini':r.gaji_pokok,'Akun Aktif':r.account_active!==false,
+      'Program Gaji':!fixedSalary&&salaryProgramApplies(r)?salaryByUser.get(r.username)||null:null,
+      'Tanggal Efektif Resign':r.tanggal_efektif_resign??null,
+      'Bonus Tambahan':(payrollBranchOf(r)==='Raha'?allowanceByName.get(norm(r.nama_asli)):null)??r.bonus_tambahan,
+      'Hak_Akses_Cabang':r.hak_akses_cabang,'Cabang':r.cabang};
+  });
+  return {status:'sukses',periode:period,cabang:target,users:slipUsers,tickets,poinRahaPribadi,poinAlifAdminRaha,poinSyarifManager,poinAsyahrulAdmin,postinganJuna,kunciTransferPayroll,
+    poinNotaAdminKendari:adminNotaKendari?{periode:period,poin:poinNotaAdminKendari}:null,
+    payroll:payroll.filter(r=>names.has(norm(r.namaPegawai)))};
 }
 function dates(value,period) {
   const [year,month]=period.split('-').map(Number),max=new Date(Date.UTC(year,month,0)).getUTCDate();
@@ -389,7 +704,7 @@ function dates(value,period) {
 function selectPayrollProfile(profiles, name, period = monthNow()) {
   const normalized = norm(name);
   if (!normalized) return null;
-  let candidates = profiles.filter(r => norm(r.nama_asli) === normalized);
+  let candidates = profiles.filter(r => r.account_active !== false && norm(r.nama_asli) === normalized);
   if (normalized === 'abu abdillah') {
     candidates = candidates.filter(r => norm(r.role) === 'manager');
   } else if (normalized === 'abu naura' || normalized === 'abu naurah') {
@@ -403,6 +718,25 @@ function selectPayrollProfile(profiles, name, period = monthNow()) {
   if (paid.length) candidates = paid;
   return candidates.length === 1 ? candidates[0] : null;
 }
+function payrollNamesForProfiles(profiles, allowed, period) {
+  const usernames = new Set(allowed.map(p => p.username));
+  const byName = new Map();
+  for (const profile of profiles) {
+    const name = norm(profile.nama_asli);
+    if (!name) continue;
+    if (!byName.has(name)) byName.set(name, []);
+    byName.get(name).push(profile);
+  }
+  return new Set([...byName].filter(([name, matches]) => usernames.has(selectPayrollProfile(matches, name, period)?.username))
+    .map(([name]) => name));
+}
+async function requirePersonalPayrollProfile(u, period, profiles) {
+  if (['abu naura','abu naurah'].includes(norm(u.name)) && period >= '2026-10' && u.role !== 'teknisi')
+    throw new Error('Mulai Oktober 2026, gaji Abu Naura tersedia melalui akun teknisi Raha.');
+  const target = selectPayrollProfile(profiles ?? await activePayrollProfiles(), u.name, period);
+  if (!target || target.username !== u.username || payrollHomeBranch(target) !== u.branch)
+    throw new Error('Profil payroll pribadi tidak cocok untuk akun ini pada periode yang dipilih.');
+}
 async function payrollEvidenceContext(body, u, write = false) {
   if (write ? !canPayrollManage(u) : !canOwnSlip(u))
     throw new Error(write ? 'Bukti payroll hanya dapat diunggah Manajemen.' : 'Akses bukti payroll ditolak.');
@@ -410,14 +744,18 @@ async function payrollEvidenceContext(body, u, write = false) {
   if (!period || !name || typeof body.usernameTarget !== 'string' || !body.usernameTarget)
     throw new Error('Periode atau pegawai bukti payroll tidak valid.');
   if (!canPayrollManage(u) && norm(name) !== norm(u.name)) throw new Error('Bukti payroll hanya untuk slip pribadi.');
-  if (write && payrollPeriodLocked(period)) throw new Error('Periode payroll telah dikunci setelah masa tenggang 7 hari.');
-  const profiles = await allRows('users', 'select=username,nama_asli,role,gaji_pokok,hak_akses_cabang,cabang&order=username.asc');
+  if (write && payrollPeriodLocked(period) && !canUseRahaPayrollCorrection(u,period))
+    throw new Error('Periode payroll telah dikunci setelah masa tenggang 7 hari.');
+  const profiles = await activePayrollProfiles();
   const target = selectPayrollProfile(profiles, name, period);
-  if (!target || target.username !== body.usernameTarget) throw new Error('Profil bukti payroll tidak cocok. Muat ulang slip.');
-  const targetBranch = payrollProfileBranch(target.hak_akses_cabang) || payrollProfileBranch(target.cabang);
-  if (!targetBranch || (canPayrollManage(u) ? !canManagePayrollBranch(u, targetBranch) : targetBranch !== u.branch))
+  if (!target || target.username !== body.usernameTarget || (!canPayrollManage(u) && target.username !== u.username))
+    throw new Error('Profil bukti payroll tidak cocok. Muat ulang slip.');
+  const targetBranch = payrollBranchOf(target);
+  if (canPayrollManage(u) ? !canManagePayrollBranch(u, targetBranch) : payrollHomeBranch(target) !== u.branch)
     throw new Error('Cabang bukti payroll tidak sesuai hak akses.');
-  return { period, target };
+  const temporary=write && requiresRahaPayrollCorrection(u,period,targetBranch);
+  if(write)await assertPayrollNotTransferred(target.username,period);
+  return { period, target, temporary };
 }
 function payrollEvidenceMetadata(row) {
   return { id: row.id, jenis: row.jenis, namaFile: row.nama_file, ukuran: row.ukuran_byte,
@@ -457,7 +795,7 @@ async function removePayrollEvidenceObject(path) {
   } catch { console.error('Pembersihan PDF payroll tertunda.'); }
 }
 async function uploadPayrollEvidence(body, u) {
-  const { period, target } = await payrollEvidenceContext(body, u, true);
+  const { period, target, temporary } = await payrollEvidenceContext(body, u, true);
   const kind = body.jenis, filename = String(body.namaFile || '').trim();
   if (!['fee_marketing', 'kasbon'].includes(kind) || typeof body.idLama !== 'string' ||
     (body.idLama !== '' && !/^[0-9a-f-]{36}$/i.test(body.idLama))) throw new Error('Jenis atau versi bukti tidak valid.');
@@ -478,9 +816,11 @@ async function uploadPayrollEvidence(body, u) {
   if (!uploaded.ok) throw new Error('PDF gagal diunggah. Bukti sebelumnya tetap tersimpan.');
   let saved;
   try {
-    saved = await rest('rpc/sla_simpan_bukti_payroll', '', 'POST', { p_auth_id: u.authId, p_username: target.username,
+    const data = { p_auth_id: u.authId, p_username: target.username,
       p_periode: period, p_jenis: kind, p_id: id, p_id_lama: body.idLama, p_object_path: objectPath,
-      p_nama_file: filename, p_ukuran_byte: binary.length, p_hapus: false });
+      p_nama_file: filename, p_ukuran_byte: binary.length, p_hapus: false };
+    saved = temporary ? await saveRahaPayrollCorrection(u,period,target.username,'bukti',data)
+      : await rest('rpc/sla_simpan_bukti_payroll', '', 'POST', data);
   } catch (error) {
     // Network failure can follow a successful commit; preserve the uploaded object in that case.
     if ([400, 401, 403, 404, 409, 422].includes(error.databaseHttpStatus)) await removePayrollEvidenceObject(objectPath);
@@ -491,12 +831,14 @@ async function uploadPayrollEvidence(body, u) {
   return { status: 'sukses', username: target.username, periode: period, data: payrollEvidenceMetadata(saved.data) };
 }
 async function deletePayrollEvidence(body, u) {
-  const { period, target } = await payrollEvidenceContext(body, u, true);
+  const { period, target, temporary } = await payrollEvidenceContext(body, u, true);
   if (!['fee_marketing', 'kasbon'].includes(body.jenis) || !/^[0-9a-f-]{36}$/i.test(String(body.idLama || '')))
     throw new Error('Bukti yang akan dihapus tidak valid.');
-  const saved = await rest('rpc/sla_simpan_bukti_payroll', '', 'POST', { p_auth_id: u.authId, p_username: target.username,
+  const data = { p_auth_id: u.authId, p_username: target.username,
     p_periode: period, p_jenis: body.jenis, p_id: null, p_id_lama: body.idLama, p_object_path: null,
-    p_nama_file: null, p_ukuran_byte: null, p_hapus: true });
+    p_nama_file: null, p_ukuran_byte: null, p_hapus: true };
+  const saved = temporary ? await saveRahaPayrollCorrection(u,period,target.username,'bukti',data)
+    : await rest('rpc/sla_simpan_bukti_payroll', '', 'POST', data);
   if (saved.status !== 'sukses' || saved.idTerhapus !== body.idLama) throw new Error('Konfirmasi penghapusan tidak valid. Muat ulang bukti.');
   if (saved.objectPathLama) await removePayrollEvidenceObject(saved.objectPathLama);
   return { status: 'sukses', username: target.username, periode: period, jenis: body.jenis, idTerhapus: saved.idTerhapus };
@@ -505,14 +847,16 @@ async function savePayroll(body,u) {
   if (!canPayrollManage(u)) throw new Error('Komponen payroll hanya dapat diubah Manajemen.');
   const period=safePeriod(body.periode),requestedName=String(body.namaPegawai||'').trim();
   if (!period||!requestedName) throw new Error('Periode atau pegawai tidak valid.');
-  if (payrollPeriodLocked(period)) throw new Error('Periode payroll telah dikunci setelah masa tenggang 7 hari.');
-  const profiles=await allRows('users','select=username,nama_asli,role,gaji_pokok,hak_akses_cabang,cabang&order=username.asc');
+  if (payrollPeriodLocked(period) && !canUseRahaPayrollCorrection(u,period))
+    throw new Error('Periode payroll telah dikunci setelah masa tenggang 7 hari.');
+  const profiles=await activePayrollProfiles();
   const target=selectPayrollProfile(profiles,requestedName,period);
   if (!target) throw new Error('Profil payroll tidak ditemukan atau ambigu. Muat ulang data pegawai.');
   const name=String(target.nama_asli).trim();
-  const targetBranch=payrollProfileBranch(String(target.hak_akses_cabang||'').trim()) ||
-    payrollProfileBranch(String(target.cabang||'').trim());
+  const targetBranch=payrollBranchOf(target);
   if(!targetBranch||!canManagePayrollBranch(u,targetBranch))throw new Error('Cabang payroll tidak sesuai hak akses.');
+  const temporary=requiresRahaPayrollCorrection(u,period,targetBranch);
+  await assertPayrollNotTransferred(target.username,period);
   const fee=Number(body.fee),kasbon=Number(body.kasbon);
   if (!Number.isFinite(fee)||!Number.isFinite(kasbon)||fee<0||kasbon<0) throw new Error('Nominal payroll tidak valid.');
   const key=period+'_'+name.toLowerCase(),old=await rest('payroll_bulanan','select=*&kunci_payroll=eq.'+encode(key)+'&limit=2');
@@ -521,21 +865,35 @@ async function savePayroll(body,u) {
     tanggal_luar_kota:dates(body.luarKota,period),
     tanggal_libur_tambahan:body.liburTambahan===undefined?(old[0]?.tanggal_libur_tambahan||''):dates(body.liburTambahan,period),
     diperbarui_pada:new Date().toISOString(),diperbarui_oleh:u.name};
-  await rest('payroll_bulanan','on_conflict=kunci_payroll','POST',[record],'resolution=merge-duplicates,return=representation');
+  if (temporary) await saveRahaPayrollCorrection(u,period,target.username,'komponen',record);
+  else await rest('payroll_bulanan','on_conflict=kunci_payroll','POST',[record],'resolution=merge-duplicates,return=representation');
   return {status:'sukses',data:(await payrollRows(period,name))[0]};
 }
 async function getBankAccounts(u) {
-  if (!management(u)) throw new Error('Nomor rekening hanya dapat diakses Admin Kendari, Manager, atau Direktur.');
+  if (!canPayrollManage(u) || !payrollScope(u)) throw new Error('Nomor rekening hanya dapat diakses Manajemen payroll.');
+  const usernames = await usernamesInPayrollScope(u);
   const rows = await allRows('sla_rekening_pegawai','select=username,nomor_rekening,nama_bank&order=username.asc');
-  return {status:'sukses',data:rows.map(r=>({username:r.username,nomorRekening:r.nomor_rekening,namaBank:r.nama_bank || ''}))};
+  return {status:'sukses',data:rows.filter(r=>!usernames||usernames.has(r.username))
+    .map(r=>({username:r.username,nomorRekening:r.nomor_rekening,namaBank:r.nama_bank || ''}))};
+}
+async function usernamesInPayrollScope(u) {
+  if (payrollScope(u) === 'Semua') return null;
+  const profiles = await activePayrollProfiles();
+  return new Set(profiles.filter(p => inPayrollScope(u,payrollBranchOf(p))).map(p => p.username));
+}
+async function requirePayrollUsernameScope(u, username) {
+  if (payrollScope(u) === 'Semua') return;
+  const [target] = await rest('users','select='+payrollIdentityColumns+'&account_active=eq.true&username=eq.'+encode(username)+'&limit=1');
+  if (!target || !inPayrollScope(u,payrollBranchOf(target))) throw new Error('Pegawai di luar hak akses cabang payroll.');
 }
 async function saveBankAccount(body,u) {
-  if (!management(u)) throw new Error('Nomor rekening hanya dapat diubah Admin Kendari, Manager, atau Direktur.');
+  if (!canPayrollManage(u) || !payrollScope(u)) throw new Error('Nomor rekening hanya dapat diubah Manajemen payroll.');
   const username = String(body.usernameTarget || '').trim();
   if (!username || username.length > 80 || typeof body.nomorRekening !== 'string' || typeof body.nomorLama !== 'string')
     throw new Error('Data rekening pegawai tidak valid.');
   const number = body.nomorRekening.replace(/\s/g,'');
   if (number && !/^[0-9]{1,34}$/.test(number)) throw new Error('Nomor rekening harus berisi angka, maksimal 34 digit.');
+  await requirePayrollUsernameScope(u, username);
   // Older open pages may still save only the number; retain the stored bank name.
   if (body.namaBank !== undefined || body.namaBankLama !== undefined) {
     if (typeof body.namaBank !== 'string' || typeof body.namaBankLama !== 'string' ||
@@ -550,18 +908,67 @@ async function saveBankAccount(body,u) {
     {p_auth_id:u.authId,p_username:username,p_nomor_rekening:number,p_nomor_lama:body.nomorLama});
 }
 async function getSalaryTransfers(body,u) {
-  if (!management(u)) throw new Error('Status transfer gaji hanya untuk Admin Kendari, Manager, atau Direktur.');
+  if (!canPayrollManage(u) || !payrollScope(u)) throw new Error('Status transfer gaji hanya untuk Manajemen payroll.');
   const period = safePeriod(body.periode);
   if (!period) throw new Error('Periode gaji tidak valid.');
-  return rest('rpc/sla_status_transfer_gaji','','POST',{p_auth_id:u.authId,p_periode:period});
+  const usernames = await usernamesInPayrollScope(u);
+  const result = await rest('rpc/sla_status_transfer_gaji','','POST',{p_auth_id:u.authId,p_periode:period});
+  return usernames ? {...result,data:result.data.filter(r=>usernames.has(r.username))} : result;
 }
 async function saveSalaryTransfer(body,u) {
-  if (!management(u)) throw new Error('Status transfer gaji hanya dapat diubah Admin Kendari, Manager, atau Direktur.');
+  if (!canPayrollManage(u) || !payrollScope(u)) throw new Error('Status transfer gaji hanya dapat diubah Manajemen payroll.');
   const period = safePeriod(body.periode), username = String(body.usernameTarget || '').trim(), cycle = String(body.siklus || '');
   if (!period || !username || username.length > 80 || !/^\d{4}-\d{2}-\d{2}$/.test(cycle) ||
       typeof body.sudahTransfer !== 'boolean' || typeof body.statusLama !== 'boolean') throw new Error('Data status transfer gaji tidak valid.');
+  await requirePayrollUsernameScope(u, username);
   return rest('rpc/sla_simpan_transfer_gaji','','POST',{p_auth_id:u.authId,p_username:username,p_periode:period,
     p_siklus:cycle,p_sudah_transfer:body.sudahTransfer,p_status_lama:body.statusLama});
+}
+const paymentProofTypes = {
+  'application/pdf': bytes => bytes.startsWith('%PDF-'),
+  'image/jpeg': bytes => bytes.startsWith('\xff\xd8\xff'),
+  'image/png': bytes => bytes.startsWith('\x89PNG\r\n\x1a\n'),
+  'image/webp': bytes => bytes.startsWith('RIFF') && bytes.slice(8,12)==='WEBP'
+};
+const paymentUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function salaryPayments(action,body,u) {
+  if (!canPayrollManage(u) || !payrollScope(u)) throw new Error('Pembayaran gaji hanya untuk Manajemen payroll.');
+  const period=safePeriod(body.periode);
+  if (!period) throw new Error('Periode gaji tidak valid.');
+  const params={p_auth_id:u.authId,p_periode:period};
+  if (action==='getRingkasanPembayaranGaji') return rest('rpc/sla_ringkasan_pembayaran_gaji','','POST',params);
+  const username=typeof body.usernameTarget==='string' ? body.usernameTarget.trim() : '';
+  if (!username || username.length>80) throw new Error('Pegawai pembayaran tidak valid.');
+  await requirePayrollUsernameScope(u,username);
+  params.p_username=username;
+  if (action==='getRiwayatPembayaranGaji') return rest('rpc/sla_riwayat_pembayaran_gaji','','POST',params);
+  if (typeof body.id!=='string' || !paymentUuid.test(body.id)) throw new Error('Referensi pencatatan tidak valid.');
+  params.p_id=body.id;
+  if (action==='unduhBuktiPembayaranGaji') return rest('rpc/sla_riwayat_pembayaran_gaji','','POST',params);
+  if (action==='hapusPembayaranGaji') return rest('rpc/sla_hapus_pembayaran_gaji','','POST',params);
+
+  const {tanggalBayar,nominal,metode,referensi,gajiBersih,sudahDibayar,bukti}=body;
+  const date=typeof tanggalBayar==='string' && /^\d{4}-\d{2}-\d{2}$/.test(tanggalBayar) ? new Date(tanggalBayar+'T00:00:00Z') : null;
+  if (!date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==tanggalBayar || tanggalBayar>day() ||
+      !Number.isSafeInteger(nominal) || nominal<=0 || !Number.isSafeInteger(gajiBersih) || gajiBersih<=0 ||
+      !Number.isSafeInteger(sudahDibayar) || sudahDibayar<0 || sudahDibayar>gajiBersih ||
+      !['transfer','tunai'].includes(metode) || typeof referensi!=='string' || referensi.length>120) {
+    throw new Error('Data pembayaran gaji tidak valid.');
+  }
+  if (bukti!=null) {
+    if (typeof bukti.nama!=='string' || !bukti.nama.trim() || bukti.nama.length>180 || /[\x00-\x1f\x7f]/.test(bukti.nama) ||
+        typeof bukti.mime!=='string' || !Object.hasOwn(paymentProofTypes,bukti.mime) || typeof bukti.base64!=='string' ||
+        bukti.base64.length>Math.ceil(PAYROLL_PDF_MAX_BYTES/3)*4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(bukti.base64)) {
+      throw new Error('Bukti pembayaran harus PDF, JPEG, PNG, atau WebP maksimal 5 MB.');
+    }
+    const bytes=atob(bukti.base64);
+    if (bytes.length>PAYROLL_PDF_MAX_BYTES || !paymentProofTypes[bukti.mime](bytes)) throw new Error('Isi berkas bukti pembayaran tidak valid.');
+  }
+  return rest('rpc/sla_simpan_pembayaran_gaji','','POST',{
+    ...params,p_tanggal:tanggalBayar,p_nominal:nominal,p_metode:metode,p_referensi:referensi.trim(),
+    p_gaji_bersih:gajiBersih,p_sudah_dibayar:sudahDibayar,p_bukti_nama:bukti?.nama??null,
+    p_bukti_mime:bukti?.mime??null,p_bukti_base64:bukti?.base64??null
+  });
 }
 async function manageProfile(body,u) {
   const data=body.profil||{}, username=String(data.username||body.usernameTarget||'').trim();
@@ -801,16 +1208,20 @@ async function approveLeave(body,u) {
   return {status:'sukses',pesan:'Pengajuan berhasil '+decision.toLowerCase()+(approval?' untuk '+approval.days+' hari (sampai '+approval.end+')':'')+' oleh '+u.name};
 }
 async function syncCorrection(body,u) {
-  if (!management(u)) throw new Error('Sinkronisasi Luar Kota khusus Manajemen.');
+  if (!canPayrollManage(u)) throw new Error('Sinkronisasi Luar Kota khusus Manajemen.');
   const period=safePeriod(body.periode); if (!period||period>monthNow()||payrollPeriodLocked(period)) throw new Error('Sinkronisasi hanya untuk bulan berjalan atau masa tenggang 7 hari.');
   if (!Array.isArray(body.daftarPayroll)||body.daftarPayroll.length>200) throw new Error('Daftar payroll tidak valid.');
   const rows=body.daftarPayroll.filter(x=>String(x.namaPegawai||'').trim()).map(x=>({periode:period,nama_pegawai:String(x.namaPegawai).trim(),
     tanggal:dates(x.luarKota,period).split(',').map(x=>Number(x.trim())).filter(Boolean),diperbarui_pada:new Date().toISOString(),diperbarui_oleh:u.name}));
-  const profiles=await allRows('users','select=nama_asli,hak_akses_cabang');
-  const allowed=new Set(profiles.filter(r=>canManagePayrollBranch(u,payrollProfileBranch(r.hak_akses_cabang))).map(r=>norm(r.nama_asli)));
-  if(rows.some(r=>!allowed.has(norm(r.nama_pegawai))))throw new Error('Pengecualian payroll di luar cabang ditolak.');
-  if (rows.length) await rest('sla_koreksi_luar_kota','on_conflict=periode,nama_pegawai','POST',rows,'resolution=merge-duplicates,return=representation');
-  return {status:'sukses',jumlah:rows.length};
+  const profiles=await activePayrollProfiles();
+  const targets=rows.map(row=>selectPayrollProfile(profiles,row.nama_pegawai,period));
+  if(targets.some(target=>!target||!canManagePayrollBranch(u,payrollBranchOf(target))))
+    throw new Error('Pengecualian payroll di luar cabang atau profil ambigu.');
+  const locks=await payrollTransferLocks(targets,period),paid=new Set(locks.usernameTerkunci);
+  const editable=rows.map((row,index)=>({...row,nama_pegawai:targets[index].nama_asli}))
+    .filter((_,index)=>!paid.has(targets[index].username));
+  if (editable.length) await rest('sla_koreksi_luar_kota','on_conflict=periode,nama_pegawai','POST',editable,'resolution=merge-duplicates,return=representation');
+  return {status:'sukses',jumlah:editable.length};
 }
 async function sameDayRows(name,work,cabang) {
   const rows=await allRows('absensi','select=*&nama_pegawai=eq.'+encode(name)+'&waktu_absen=gte.'+encode(work+'T00:00:00+08:00')+
@@ -991,14 +1402,30 @@ async function salarySummary(users,period) {
 }
 async function salaryManagement(u) {
   if(!management(u))throw new Error('Gaji pokok hanya dapat dikelola Admin Kendari, Manager, atau Direktur.');
-  const profiles=(await allRows('users','select=username,nama_asli,role,hak_akses_cabang,cabang,gaji_pokok&order=nama_asli.asc'))
-    .filter(r=>canManageBranch(u,branch(r.hak_akses_cabang)||branch(r.cabang)||'Kendari'));
-  return {status:'sukses',data:profiles.map(r=>({username:r.username,nama:r.nama_asli,role:r.role,cabang:branch(r.hak_akses_cabang)||branch(r.cabang)||'Kendari',gajiPokok:Number(r.gaji_pokok)||0}))};
+  const profiles=(await allRows('users','select=username,nama_asli,role,hak_akses_cabang,cabang,gaji_pokok,tanggal_efektif_resign&order=nama_asli.asc'))
+    .filter(r=>inPayrollScope(u,payrollBranchOf(r)));
+  return {status:'sukses',data:profiles.map(r=>({username:r.username,nama:r.nama_asli,role:r.role,cabang:branch(r.hak_akses_cabang)||branch(r.cabang)||'Kendari',gajiPokok:Number(r.gaji_pokok)||0,tanggalEfektifResign:r.tanggal_efektif_resign??null}))};
+}
+async function setResignationDate(body,u) {
+  if(!management(u)||!payrollScope(u))throw new Error('Tanggal resign hanya dapat dikelola Admin Kendari, Manager, atau Direktur.');
+  const username=String(body.usernameTarget||'').trim();
+  const validDate=value=>{
+    if(value===null)return true;
+    if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||value.startsWith('0000'))return false;
+    const parsed=new Date(value+'T00:00:00Z');
+    return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+  };
+  if(!username||username.length>80||!validDate(body.tanggalLama)||!validDate(body.tanggalBaru))
+    throw new Error('Tanggal efektif resign tidak valid.');
+  return rest('rpc/sla_set_tanggal_efektif_resign','','POST',{
+    p_auth_id:u.authId,p_username:username,p_tanggal_lama:body.tanggalLama,p_tanggal_baru:body.tanggalBaru
+  });
 }
 async function changeSalary(body,u) {
-  if(!management(u))throw new Error('Gaji pokok hanya dapat dikelola Admin Kendari, Manager, atau Direktur.');
+  if(!management(u)||!payrollScope(u))throw new Error('Gaji pokok hanya dapat dikelola Admin Kendari, Manager, atau Direktur.');
   const username=String(body.usernameTarget||'').trim(),old=Number(body.gajiLama),salary=Number(body.gajiBaru);
   if(!username||!Number.isSafeInteger(old)||old<0||!Number.isSafeInteger(salary)||salary<0)throw new Error('Nominal gaji tidak valid.');
+  await requirePayrollUsernameScope(u, username);
   const result=await rest('rpc/sla_ubah_gaji_manual','','POST',{p_auth_id:u.authId,p_username:username,p_gaji_lama:old,p_gaji_baru:salary,p_alasan:String(body.alasan||'')});
   return {...result,notifikasiTertunda:await salaryNotificationsSafe(username)};
 }
@@ -1011,11 +1438,14 @@ async function dispatch(body,u) {
   if(action==='klaimGaransi')return claimWarranty(body,u);
   if(action==='simpanItemGaransi')return saveWarrantyItems(body,u);
   if(action==='getDaftarGaji')return salaryManagement(u);
+  if(action==='setTanggalEfektifResign')return setResignationDate(body,u);
   if(action==='ubahGajiPokok')return changeSalary(body,u);
   if(action==='getRekeningPegawai')return getBankAccounts(u);
   if(action==='simpanRekeningPegawai')return saveBankAccount(body,u);
   if(action==='getStatusTransferGaji')return getSalaryTransfers(body,u);
   if(action==='simpanStatusTransferGaji')return saveSalaryTransfer(body,u);
+  if(['getRingkasanPembayaranGaji','getRiwayatPembayaranGaji','simpanPembayaranGaji','unduhBuktiPembayaranGaji','hapusPembayaranGaji'].includes(action))
+    return salaryPayments(action,body,u);
   if(action==='getBuktiPayroll')return getPayrollEvidence(body,u);
   if(action==='bukaBuktiPayroll')return openPayrollEvidence(body,u);
   if(action==='unggahBuktiPayroll')return uploadPayrollEvidence(body,u);
@@ -1035,19 +1465,27 @@ async function dispatch(body,u) {
   if(action==='getVariabelPayroll') {
     if(!canPayrollManage(u))throw new Error('Akses komponen payroll ditolak.');
     const period=safePeriod(body.periode);if(!period)throw new Error('Periode payroll tidak valid.');
-    const profiles=await allRows('users','select=nama_asli,hak_akses_cabang');
-    const names=new Set(profiles.filter(r=>canManagePayrollBranch(u,payrollProfileBranch(r.hak_akses_cabang))).map(r=>norm(r.nama_asli)));
+    const profiles=await activePayrollProfiles();
+    const names=payrollNamesForProfiles(profiles,profiles.filter(r=>canManagePayrollBranch(u,payrollBranchOf(r))),period);
     return {status:'sukses',data:(await payrollRows(period)).filter(r=>names.has(norm(r.namaPegawai)))};
   }
   if(action==='simpanVariabelPayroll')return savePayroll(body,u);
   if(['buatProfil','ubahProfil','hapusProfil'].includes(action))return manageProfile(body,u);
   if(action==='updateTunjangan') {
     if(!canPayrollManage(u))throw new Error('Akses tunjangan ditolak.');
-    const target=await rest('users','select=username,nama_asli,hak_akses_cabang&username=eq.'+encode(String(body.usernameTarget||''))+'&limit=2');
-    if(target.length!==1||norm(target[0].nama_asli)!==norm(body.namaAsli))throw new Error('Profil tunjangan tidak cocok.');
-    const targetBranch=payrollProfileBranch(target[0].hak_akses_cabang);
+    const period=safePeriod(body.periode);
+    if(!period)throw new Error('Periode tunjangan wajib dipilih. Muat ulang halaman slip.');
+    if(payrollPeriodLocked(period) && !canUseRahaPayrollCorrection(u,period))
+      throw new Error('Periode payroll telah dikunci setelah masa tenggang 7 hari.');
+    const target=selectPayrollProfile(await activePayrollProfiles(),body.namaAsli,period);
+    if(!target||target.username!==body.usernameTarget)throw new Error('Profil tunjangan tidak cocok.');
+    const targetBranch=payrollBranchOf(target);
     if(!targetBranch||!canManagePayrollBranch(u,targetBranch))throw new Error('Cabang tunjangan tidak sesuai hak akses.');
-    await rest('users','username=eq.'+encode(target[0].username),'PATCH',{bonus_tambahan:String(body.tunjanganData||'')});
+    const temporary=requiresRahaPayrollCorrection(u,period,targetBranch);
+    await assertPayrollNotTransferred(target.username,period);
+    if(temporary) return saveRahaPayrollCorrection(u,period,target.username,'tunjangan',{tunjangan:String(body.tunjanganData||'')});
+    await rest('rpc/sla_simpan_tunjangan_payroll','','POST',{p_auth_id:u.authId,p_username:target.username,
+      p_periode:period,p_tunjangan:String(body.tunjanganData||'')});
     return {status:'sukses'};
   }
   throw new Error('Aksi API tidak dikenal.');
@@ -1080,6 +1518,17 @@ Deno.serve(async request => {
       return reply(await migrateLegacyAttendancePhotos(),origin);
     }
     const actor=await authenticate(request);
+    if(body.action==='ajukanBanding'&&['sales','teknisi'].includes(actor.role)){
+      const contextResponse=await fetch(BASE+'/rest/v1/rpc/sla_work_role_context',{
+        method:'POST',headers:{apikey:PUBLIC,Authorization:request.headers.get('authorization'),'Content-Type':'application/json'},
+        body:'{}',signal:AbortSignal.timeout(15000)
+      });
+      const context=await contextResponse.json().catch(()=>null);
+      if(!contextResponse.ok||context?.role!=='sales')throw new Error('Pengajuan klaim khusus sesi Sales.');
+      if(context.dual===true&&actor.access!=='Semua'&&branch(body.cabang)!==actor.branch)
+        throw new Error('Cabang klaim tidak sesuai hak akses.');
+      actor.role=context.role;
+    }
     // Fail closed until profile writes from ordinary JWTs are removed. Roles,
     // salary and Auth links in public.users determine payroll authorization.
     const profileLocked=await rest('rpc/sla_profile_lock_active','','POST',{});
@@ -1166,7 +1615,9 @@ async function salesClaimNotifications(claimId=null,max=3) {
         if(profiles.length!==1)throw new Error('Akun penerima tidak ditemukan atau ambigu.');
         const recipient=profiles[0];
         if(event.jenis==='Diajukan'&&!salesClaimAdmin({role:recipient.role,access:recipient.hak_akses_cabang}))throw new Error('Penerima sudah bukan Admin Kendari.');
-        if(event.jenis!=='Diajukan'&&norm(recipient.role)!=='sales')throw new Error('Penerima sudah bukan Sales.');
+        if(event.jenis!=='Diajukan'&&norm(recipient.role)!=='sales'&&
+          !(norm(recipient.role)==='teknisi'&&await rest('rpc/sla_has_sales_role','','POST',{p_login:recipient.username_login})===true))
+          throw new Error('Penerima sudah bukan Sales.');
         const phone=normalizePhone(recipient.no_wa),token=Deno.env.get('FONNTE_TOKEN')||Deno.env.get('FONNTE_TOKEN_CADANGAN');
         if(!phone)throw new Error('Nomor WhatsApp penerima belum valid.');
         if(!token)throw new Error('Token Fonnte belum dikonfigurasi.');

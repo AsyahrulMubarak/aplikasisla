@@ -22,6 +22,7 @@ function harness({ role = 'admin', branch = 'Semua', salary = 2000000, profileFa
     const database = { salary };
     const actor = own ? { ...target, Role: role, Hak_Akses_Cabang: branch } : { Username: 'admin', Role: role, Hak_Akses_Cabang: branch };
     const c = vm.createContext({ console: { error() {} }, Number, penggunaAktif: actor, globalUsers: [target],
+        daftarGajiManajemen_: [], muatGajiManajemen_: async () => {},
         modeEditUser: false, waktuLoginAktif: 1, document: { getElementById: field }, window: { scrollTo() {} },
         cariUserDariKunciProfil_: () => target,
         showToast: (message, kind) => notices.push({ message, kind }),
@@ -48,7 +49,7 @@ function harness({ role = 'admin', branch = 'Semua', salary = 2000000, profileFa
         },
         ambilSemuaData: async () => { if (refreshFailure) throw Error('Tidak dapat memuat data'); }
     });
-    vm.runInContext('let gajiEditUser_ = null;\n' + ['normalisasiCabang', 'bolehKelolaGaji_', 'toggleTargetSales',
+    vm.runInContext('let gajiEditUser_ = null;\n' + ['normalisasiCabang', 'bolehKelolaGaji_', 'siapkanPeranEditUser_', 'toggleTargetSales',
         'perbaruiAlasanGajiUser_', 'siapkanProfilPribadi', 'aktifkanEditUser', 'batalEditUser', 'simpanUserBaru'].map(extract).join('\n'), c);
     function edit(value = salary, reason = '') {
         c.aktifkanEditUser('employee_raha'); field('new-gapok').value = value; field('new-gapok-reason').value = reason;
@@ -57,6 +58,17 @@ function harness({ role = 'admin', branch = 'Semua', salary = 2000000, profileFa
     const submit = () => c.simpanUserBaru({ preventDefault() {} });
     return { c, field, calls, notices, sessions, database, target, actor, edit, submit };
 }
+
+test('Admin profile editing takes another employee salary from the authorized management list', () => {
+    const h = harness();
+    delete h.c.globalUsers[0]['Gaji Pokok'];
+    h.c.aktifkanEditUser('employee_raha');
+    assert.equal(h.c.modeEditUser, false);
+    h.c.daftarGajiManajemen_ = [{ username: 'employee raha', gajiPokok: 2400000 }];
+    h.c.aktifkanEditUser('employee_raha');
+    assert.equal(h.c.modeEditUser, true);
+    assert.equal(h.field('new-gapok').value, '2400000');
+});
 
 test('Admin Edit User accepts a salary change through the audited salary API with the original username', async () => {
     const h = harness(); h.edit(2250000, 'Evaluasi kinerja');
@@ -86,6 +98,24 @@ test('Empty reasons and invalid salary amounts are rejected before any write', a
     for (const reason of ['', '   ', 'a'.repeat(1001)]) {
         const h = harness(); h.edit(2250000, reason); await h.submit();
         assert.equal(h.calls.length, 0); assert.match(h.notices.at(-1).message, /Isi alasan/);
+    }
+});
+
+test('Only Admin Kendari can edit a second role for an active colleague in scope', () => {
+    for (const [role, branch, allowed] of [['admin','Semua',true],['admin','Kendari',false],
+        ['admin','Raha',false],['admin_raha','Raha',false],['manager','Semua',false],['teknisi','Raha',false]]) {
+        const h = harness({role,branch});
+        h.target.Role = 'teknisi';
+        h.edit();
+        assert.equal(h.field('new-dual-role').disabled,!allowed);
+        h.c.siapkanProfilPribadi();
+        assert.ok(h.field('peran-tambahan-user').hidden);
+    }
+    for (const extra of [{'Akun Aktif':false},{'Sinkron Akses Akun':true},{Username:'admin'},{Role:'manager'}]) {
+        const h = harness();
+        Object.assign(h.target,{Role:'sales'},extra);
+        h.edit();
+        assert.ok(h.field('new-dual-role').disabled);
     }
 });
 

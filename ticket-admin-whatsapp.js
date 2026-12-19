@@ -20,7 +20,7 @@ function htmlTombolChatSalesAdmin_(ticket){
  const norm=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' '),names=[...new Set(String(ticket.Sales||'').split(/[,;\n\r]/).map(norm).filter(n=>n&&n!=='-'))];
  if(!names.length)return '<button type="button" class="btn-action-primary" disabled>Chat WA Sales · sales belum ditentukan</button>';
  return names.map(name=>{
-  const users=(globalUsers||[]).filter(u=>norm(u.Role)==='sales'&&(norm(u['Nama Asli'])===name||norm(u.Username)===name));
+  const users=(globalUsers||[]).filter(u=>(norm(u.Role)==='sales'||u.PeranGanda)&&(norm(u['Nama Asli'])===name||norm(u.Username)===name));
   const label=amanTeks_(users.length===1?(users[0]['Nama Asli']||users[0].Username):name);
   const phone=users.length===1?nomorWATiketAdmin_(users[0]['No WA']):'';
   if(!phone)return `<button type="button" class="btn-action-primary" disabled title="Periksa nama dan nomor WhatsApp sales pada profil pegawai.">Chat WA Sales · ${label} · periksa profil</button>`;
@@ -50,20 +50,61 @@ function barisRincianNotifTiket_(tiket, labelPekerjaan) {
     return rincian;
 }
 
-function pesanWAPendaftaranTiket_(tiket) {
+function jenisLayananUntukTiket_(tiket) {
+    if (tiket.jenis_layanan === 'perbaikan' || tiket.jenis_layanan === 'instalasi') return tiket.jenis_layanan;
+    const jenisPekerjaan = String(tiket.jenis_pekerjaan ?? '').split(/#[ \t]*kelengkapan\s*[:=]/i, 1)[0];
+    const kategori = jenisPekerjaan.match(/\b(instalasi|pemasangan|pasang|install(?:ation)?|perbaikan|servis|service)\b/i)?.[0];
+    return /^(instalasi|pemasangan|pasang|install(?:ation)?)$/i.test(kategori || '') ? 'instalasi' : 'perbaikan';
+}
+
+async function kontakKepalaTeknisiUntukTiket_(tiket) {
+    if ((String(tiket.cabang || '').trim().toLowerCase() || 'kendari') !== 'kendari') return {};
+    const payload = { p_id_tiket: tiket.id_tiket };
+    try {
+        return await callSupabase('rpc/sla_identitas_kepala_teknisi_tiket', 'POST',
+            payload, { signal: AbortSignal.timeout(3500) }) || {};
+    } catch (error) {
+        // Older deployments expose only the verified contact number.
+        console.warn('Identitas Kepala Teknisi belum dapat dimuat.', error);
+        try {
+            const nomor = await callSupabase('rpc/sla_kontak_kepala_teknisi_tiket', 'POST',
+                payload, { signal: AbortSignal.timeout(3500) });
+            return { nomor };
+        } catch { return {}; }
+    }
+}
+
+function pesanWAPendaftaranTiket_(tiket, kontak = {}) {
+    const instalasi = jenisLayananUntukTiket_(tiket) === 'instalasi';
+    const kendari = (String(tiket.cabang || '').trim().toLowerCase() || 'kendari') === 'kendari';
+    const nama = kendari ? String(kontak?.nama || '').replace(/\s+/g, ' ').trim() : '';
+    const nomor = kendari ? nomorWATiketAdmin_(typeof kontak === 'string' ? kontak : kontak?.nomor) : '';
     return [
         "Assalamu'alaikum, Sahabat Alfacom.",
         '',
-        'Tiket perbaikan Anda telah terdaftar:',
+        instalasi ? 'Tiket instalasi Anda telah terdaftar:' : 'Tiket perbaikan Anda telah terdaftar:',
         `🎫 *ID Tiket:* ${tiket.id_tiket}`,
-        ...barisRincianNotifTiket_(tiket, 'Keluhan'),
+        ...barisRincianNotifTiket_(tiket, instalasi ? 'Pekerjaan' : 'Keluhan'),
         '',
-        'Pantau progres perbaikan di tautan berikut.',
-        `https://aplikasisla.vercel.app/?track=${encodeURIComponent(tiket.id_tiket)}`
+        instalasi ? 'Pantau progres instalasi di tautan berikut.' : 'Pantau progres perbaikan di tautan berikut.',
+        `https://aplikasisla.vercel.app/?track=${encodeURIComponent(tiket.id_tiket)}`,
+        ...(nama || nomor ? [''] : []),
+        ...(nama ? [`*Kepala Teknisi Kendari:* ${nama}`] : []),
+        ...(nomor ? [
+            `*WhatsApp Kepala Teknisi Kendari:* +${nomor}`,
+            'Bila ada keperluan terkait pekerjaan pada tiket ini, Anda dapat menghubungi Kepala Teknisi.',
+            `https://wa.me/${nomor}`
+        ] : [])
     ].join('\n');
 }
 
 function pesanWAPenugasanTiket_(tiket, tugasPengganti = false) {
+    const jadwal = new Date(tiket.jadwal_klien || NaN);
+    const jadwalKlien = Number.isNaN(jadwal.getTime()) ? [] : [
+        '📅 *Janji klien:* ' + new Intl.DateTimeFormat('id-ID', {
+            timeZone: 'Asia/Makassar', dateStyle: 'long', timeStyle: 'short'
+        }).format(jadwal) + ' WITA',
+    ];
     return [
         tugasPengganti ? '🔄 *TUGAS PENGGANTI*' : '🆕 *TUGAS BARU*',
         '',
@@ -71,6 +112,7 @@ function pesanWAPenugasanTiket_(tiket, tugasPengganti = false) {
         '',
         `🏢 *Klien:* ${tiket.klien_lokasi}`,
         ...barisRincianNotifTiket_(tiket, 'Pekerjaan'),
+        ...jadwalKlien,
         `💼 *Sales:* ${tiket.sales || 'Tidak ada'}`,
         `⏳ *Target respons:* ${tiket.target_sla_respon_jam} jam kerja`,
         `⏳ *Target pengerjaan:* ${tiket.target_sla_jam} jam kerja`,
