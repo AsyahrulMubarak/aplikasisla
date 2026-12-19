@@ -1,9 +1,15 @@
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {salesAchievementFixture}=require('../maintenance/sales-achievement-test-fixture.cjs');
+const {earlyApprovalMigration}=require('../maintenance/performance-credit-test-fixture.cjs');
 test('saved panel targets drive November sales assessment in both branches, with only salaried credits',async()=>{
  const f=await salesAchievementFixture();try{
   assert.equal((await f.db.query("select count(*)::int n from sla_sales_targets where periode='2026-11'")).rows[0].n,2);
-  await f.seedSales('juna');await f.seedSales('ardan');await f.clock('2026-12-08T06:15:00+08:00');
+  await f.seedSales('juna');await f.seedSales('ardan');await f.db.exec(earlyApprovalMigration);
+  await f.clock('2026-12-07T23:59:59+08:00');
+  assert.equal((await f.context('admin','juna')).approvalOpen,false);
+  await assert.rejects(f.approve({},'juna','2026-11','admin'),/sales tersedia mulai tanggal 8/);
+  await f.clock('2026-12-08T00:00:00+08:00');
+  assert.equal((await f.context('admin','juna')).approvalOpen,true);
   const {calculate}=await import('../supabase/functions/sla-performance-credit/engine.mjs');
   await f.db.exec("insert into penjualan values('juna-SLS-duplicate','juna-INV','2026-11-02T10:00:00+08:00','Juna, Sales Lain',200,'Kendari');"+
    "insert into garansi(id_garansi,referensi_tiket_nota,tanggal_mulai,cabang,sales,omzet) values('DUP-SLS','juna-SLS','2026-11-02T10:00:00+08:00','Kendari','Juna',200)");
@@ -15,8 +21,9 @@ test('saved panel targets drive November sales assessment in both branches, with
   }
   await assert.rejects(f.context('admin','ardan'),/Akses rekap/);
   await f.db.exec("insert into sla_sales_targets values('Kendari','2026-11','free-sales',100,60,1,false,'33333333-3333-4333-8333-333333333333')");
-  await f.seedSales('free-sales');const free=await f.context('admin','free-sales');assert.equal(free.eligible,true);assert.equal(free.salaryCreditEligible,false);
-  await f.approve({},'free-sales');assert.equal((await f.db.query("select count(*)::int n from sla_gaji_kredit where username='free-sales'")).rows[0].n,0);
+  await f.seedSales('free-sales');await assert.rejects(f.context('admin','free-sales'),/aktif dengan gaji pokok/);
+  await assert.rejects(f.approve({},'free-sales'),/aktif dengan gaji pokok/);
+  assert.equal((await f.db.query("select count(*)::int n from sla_gaji_kredit where username='free-sales'")).rows[0].n,0);
   assert.equal((await f.db.query("select count(*)::int n from sla_gaji_kredit where sumber='performa' and username in ('juna','ardan')")).rows[0].n,2);
   assert.equal((await f.db.query('select count(*)::int n from sla_notif_kenaikan_gaji')).rows[0].n,0);
   const old=await f.raw('juna');await f.db.exec("insert into penjualan values('UNRELATED','OTHER','2027-01-02T10:00:00+08:00','Juna',999999,'Kendari')");

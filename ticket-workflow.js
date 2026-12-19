@@ -24,12 +24,38 @@ function pasangFormPergantian_(){let el=document.getElementById('workflow-replac
  document.getElementById('div-ganti-teknisi')?.insertAdjacentElement('afterend',el);return el;
 }
 function mulaiKonteksPergantian_(id){const el=pasangFormPergantian_();el.querySelectorAll('select,textarea').forEach(n=>n.value='');konteksTiketUI_.replacementRequest=crypto.randomUUID();konteksTiketUI_.replacementTicket=id;tampilkanFormPergantian_();}
-function tampilkanFormPergantian_(){const el=pasangFormPergantian_(),t=(globalTickets||[]).find(t=>t['ID Tiket']===document.getElementById('input-id')?.value),selected=[...document.querySelectorAll('#teknisi-group input:checked')].map(n=>n.value).join(', '),active=!!modeEditTiket&&!!t&&!!namaKonteksTiket_(t.Teknisi)&&(namaKonteksTiket_(t.Teknisi)!==namaKonteksTiket_(selected)||document.getElementById('ganti-teknisi-cek')?.checked);el.hidden=!active;el.querySelectorAll('select,textarea').forEach(n=>{n.disabled=!active;n.required=active;});const from=document.getElementById('workflow-replacement-from');if(from)from.textContent='Dari: '+(t?.Teknisi||'—')+' → '+(selected||'Belum ditugaskan');}
+function tampilkanFormPergantian_(){
+ const el=pasangFormPergantian_(),t=tiketYangDiedit_();
+ const ganti=document.getElementById('ganti-teknisi-cek')?.checked;
+ const selected=nilaiPilihanPetugasTiket_('teknisi-group',t?.Teknisi,ganti);
+ const active=!!t&&!!namaKonteksTiket_(t.Teknisi)&&(namaKonteksTiket_(t.Teknisi)!==namaKonteksTiket_(selected)||ganti);
+ el.hidden=!active;
+ el.querySelectorAll('select,textarea').forEach(n=>{n.disabled=!active;n.required=active;});
+ const from=document.getElementById('workflow-replacement-from');
+ if(from)from.textContent='Dari: '+(t?.Teknisi||'—')+' → '+(selected||'Belum ditugaskan');
+}
 async function panggilAlurTiket_(ticket,action,patch,context,requestId){
- const token=await pastikanTokenSupabaseAktif_(),response=await fetch(SUPABASE_URL+'/functions/v1/sla-ticket-workflow',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({idTiket:ticket['ID Tiket'],action,revision:Number(ticket['Versi Workflow'])||0,requestId,patch,context}),signal:AbortSignal.timeout(35000)});
- const result=await response.json();if(!response.ok||result.status!=='sukses')throw Error(result.pesan||'Alasan dan perubahan tiket belum tersimpan.');
- const row=result.data?.[0];if(!row)throw Error('Hasil penyimpanan tiket belum dapat dipastikan. Muat ulang sebelum mencoba kembali.');
- ticket['Konteks Pekerjaan']=row.konteks_pekerjaan;ticket['Versi Workflow']=row.versi_workflow;return result.data;
+ const body=JSON.stringify({idTiket:ticket['ID Tiket'],action,revision:Number(ticket['Versi Workflow'])||0,requestId,patch,context});
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const token=await pastikanTokenSupabaseAktif_();
+   const response=await fetch(SUPABASE_URL+'/functions/v1/sla-ticket-workflow',{
+    method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body,signal:AbortSignal.timeout(35000)
+   });
+   const result=await response.json();
+   if(!response.ok&&/^signal timed out\.?$/i.test(result.pesan||''))throw new DOMException(result.pesan,'TimeoutError');
+   if(!response.ok||result.status!=='sukses')throw Error(result.pesan||'Alasan dan perubahan tiket belum tersimpan.');
+   const row=result.data?.[0];
+   if(!row)throw Error('Hasil penyimpanan tiket belum dapat dipastikan. Muat ulang sebelum mencoba kembali.');
+   ticket['Konteks Pekerjaan']=row.konteks_pekerjaan;
+   ticket['Versi Workflow']=row.versi_workflow;
+   return result.data;
+  }catch(error){
+   if(error.name!=='TimeoutError')throw error;
+   if(attempt===1)throw Error('Waktu tunggu habis. Periksa status tiket sebelum mengirim perubahan lagi.');
+  }
+ }
 }
 async function simpanStatusDenganKonteks_(id,patch,ticket){
  if(patch.status==='On Progress'&&ticket.Status!=='On Progress'&&typeof titikPemasanganTiket_==='function'&&titikPemasanganTiket_(ticket)&&['teknisi','freelance'].includes(rolePengguna())){

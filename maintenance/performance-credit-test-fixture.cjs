@@ -1,4 +1,5 @@
 const fs=require('node:fs'),{fixture,ids}=require('./ticket-assessment-test-fixture.cjs');
+const earlyApprovalMigration=fs.readFileSync(__dirname+'/../supabase/migrations/20261201012216_early_technician_credit_approval.sql','utf8');
 const migration=['20261021072527_performance_credit_schema.sql','20261021072528_performance_credit_sources.sql','20261021072529_performance_credit_review.sql','20261021072531_performance_credit_evaluator.sql','20261021073439_performance_credit_approval.sql','20261021073440_performance_credit_summary.sql','20261021073441_performance_credit_salary_notice.sql'].map(name=>fs.readFileSync(__dirname+'/../supabase/migrations/'+name,'utf8')).join('\n');
 async function performanceFixture(){
  const f=await fixture(),{db}=f;
@@ -20,6 +21,7 @@ async function performanceFixture(){
  await db.exec(fs.readFileSync(__dirname+'/../supabase/migrations/20261022011237_performance_achievement_policy_v2.sql','utf8'));
  await db.exec(fs.readFileSync(__dirname+'/../supabase/migrations/20261022013050_achievement_exclude_outsource.sql','utf8'));
  await db.exec(fs.readFileSync(__dirname+'/../supabase/migrations/'+fs.readdirSync(__dirname+'/../supabase/migrations').find(name=>name.endsWith('_achievement_composite_policy_v3.sql')),'utf8'));
+ await db.exec(fs.readFileSync(__dirname+'/../supabase/migrations/20261024054141_achievement_weights_v4.sql','utf8'));
  const raw=async(username='tech',period='2026-11')=>(await db.query('select sla_performa_sumber($1,$2) as r',[username,period])).rows[0].r;
  const context=async(actor='admin',username='tech',period='2026-11')=>(await db.query('select sla_performa_akses($1,$2,$3) as r',[ids[actor],username,period])).rows[0].r;
  const approve=async(input={},username='tech',period='2026-11',actor='admin',revision=0,hash)=>{
@@ -39,4 +41,4 @@ async function performanceFixture(){
  };
  return {...f,clock,raw,context,approve,seed,migration};
 }
-module.exports={performanceFixture,migration};
+module.exports={performanceFixture,migration,earlyApprovalMigration};

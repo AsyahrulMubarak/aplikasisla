@@ -6,7 +6,9 @@ const targetId = '22222222-2222-4222-8222-222222222222';
 const actor = { username:'admin', nama_asli:'Admin', role:'admin', hak_akses_cabang:'Semua', auth_id:id };
 const target = { username:'worker', username_login:'worker', nama_asli:'Worker', role:'teknisi', hak_akses_cabang:'Kendari', auth_id:targetId, gaji_pokok:1750000, target_sales_rp:0 };
 const profile = { ...target, email:'worker@example.test', no_wa:'081234567890' };
-function harness({users=[{...target}], insertFailure=false, committedTimeout=false, authMismatch=false, provider='missing', session=target}={}) {
+const activationHash='a'.repeat(56);
+const activationUrl='https://aplikasisla.vercel.app/#activation='+activationHash;
+function harness({users=[{...target}], insertFailure=false, committedTimeout=false, authMismatch=false, activationMismatch=false, provider='missing', session=target}={}) {
   const calls=[], auth=[], events=[], sends=[], logs=[]; let handler;
   const c = vm.createContext({ console:{error:(...args)=>logs.push(args.join(' '))}, Response, Request, URLSearchParams, URL, AbortSignal, Date, Intl, crypto, TextEncoder, Uint8Array,
     Deno:{env:{get:n=>({SUPABASE_URL:'https://db.test',SUPABASE_SERVICE_ROLE_KEY:'server-only',SUPABASE_ANON_KEY:'public-test',
@@ -22,6 +24,10 @@ function harness({users=[{...target}], insertFailure=false, committedTimeout=fal
       const u=new URL(url), body=options.body?JSON.parse(options.body):null, method=options.method||'GET';
       calls.push({url,method,body});
       if(u.pathname==='/auth/v1/user')return Response.json({id:session.auth_id,email:session.username.toLowerCase().replace(/\s+/g,'')+'@alfacom.local',user_metadata:{role:'admin'}});
+       if(u.pathname==='/auth/v1/admin/generate_link'&&method==='POST'){
+         assert.deepEqual(body,{type:'recovery',email:'worker@alfacom.local'});
+         return Response.json({id:activationMismatch?id:targetId,verification_type:'recovery',hashed_token:activationHash});
+       }
       if(u.pathname==='/auth/v1/admin/users'&&method==='POST'){const a={id:targetId,email:body.email};auth.push(a);return Response.json(a);}
       if(u.pathname==='/auth/v1/admin/users/'+targetId){
         if(method==='DELETE'){auth.splice(0);return Response.json({});}
@@ -137,7 +143,7 @@ test('Public reset stays neutral, private actions require Auth and invalid origi
 test('Frontend uses Supabase for profile mutations, account operations and session restoration',()=>{
   const html=fs.readFileSync(__dirname+'/../index.html','utf8');
   assert.doesNotMatch(html,/callSupabase\(endpointFilterSupabase_\('users'|callSupabase\('users', 'POST'/);
-  assert.match(html,/const hasilValidasi = await kirimProfilSupabase_\('validateSession'\)/);
+  assert.match(html,/const hasilValidasi = await kirimProfilSupabase_\('validateSession', \{ workRoles: true \}\)/);
   assert.doesNotMatch(html,/kirimKeBackend_\(API_AUTH_URL, '(?:manageSupabaseAuthUser|reconcileSupabaseAuthProfiles|lupaSandi)'/);
   assert.match(html,/kirimProfilSupabase_\('resetPassword'/);
   assert.match(html,/kirimProfilSupabase_\('hapusProfil'/);
@@ -153,12 +159,18 @@ test('New Kendari and Raha profiles receive one Arabic welcome with their exact 
     assert.equal(sent.profileStored,true);assert.equal(sent.auditRecorded,true);
     assert.equal(sent.body.target,'6281234567890');assert.equal(sent.body.countryCode,'0');
     assert.equal(sent.headers.Authorization,'test-provider');
-    for(const text of ['السلام عليكم','أهلًا وسهلًا','نسأل الله','آمين',profile.nama_asli,'Username: worker','Password: '+password,'Cabang: '+branch,'https://aplikasisla.vercel.app/','ganti password'])assert.ok(sent.body.message.includes(text),text);
+    const firstParagraphs = sent.body.message.replace(/[\u200e\u200f\u2066\u2067\u2069]/g, '').split('\n\n');
+    assert.equal(firstParagraphs[0], 'السلام عليكم ورحمة الله وبركاته');
+    assert.equal(firstParagraphs[1], 'Saya *Abdullah, Asisten SLA Alfacom*. Pesan ini dikirim otomatis oleh sistem SLA.');
+    assert.ok(firstParagraphs[2].startsWith('ALFACOM MULTI SOLUTION'));
+    for(const text of ['السلام عليكم','أهلًا وسهلًا','نسأل الله','آمين',profile.nama_asli,'Username: worker','Cabang: '+branch,activationUrl,'tautan sekali pakai'])assert.ok(sent.body.message.includes(text),text);
+    assert.ok(!sent.body.message.includes(password));
+    assert.ok(!JSON.stringify(result).includes(activationHash));
     assert.ok(!JSON.stringify(result).includes(password));assert.ok(!JSON.stringify(h.events).includes(password));
     assert.ok(!JSON.stringify(h.calls.filter(call=>call.url.includes('/rest/'))).includes(password));
     assert.ok(!h.logs.some(log=>log.includes(password)));
     await assert.rejects(h.c.manageProfile({action:'buatProfil',profil:profile,passwordBaru:password},actor),/Username sudah digunakan/);
-    assert.equal(h.sends.length,1,'Retry cannot resend the password for an existing account');
+    assert.equal(h.sends.length,1,'Retry cannot send a second activation link for an existing account');
   }
 });
 
@@ -224,19 +236,18 @@ test('Welcome uses the configured backup provider and never runs for edits, pass
   assert.equal(denied.sends.length,0);assert.equal(denied.auth.length,0);
 });
 
-test('Welcome isolates Arabic and Latin paragraphs so credentials and punctuation keep their direction',()=>{
-  const h=harness(),password='ExampleOnly2026!';
-  const message=h.c.profileWelcomeMessage(profile,password),lines=message.split('\n').filter(Boolean);
+test('Welcome isolates Arabic and Latin paragraphs so the activation link keeps its direction',()=>{
+  const h=harness();
+  const message=h.c.profileWelcomeMessage(profile,activationUrl),lines=message.split('\n').filter(Boolean);
   assert.equal(lines[0],'\u200e\u2066ALFACOM MULTI SOLUTION\u2069\u200e');
   for(const line of lines){
     if(/[\u0600-\u06ff]/.test(line))assert.match(line,/^\u200f\u2067.*\u2069\u200f$/u);
     else assert.match(line,/^\u200e\u2066.*\u2069\u200e$/u);
   }
-  assert.ok(lines.includes('\u200e\u2066Password: '+password+'\u2069\u200e'));
-  assert.ok(lines.includes('\u200e\u2066https://aplikasisla.vercel.app/\u2069\u200e'));
+  assert.ok(lines.includes('\u200e\u2066'+activationUrl+'\u2069\u200e'));
 });
 
-test('Explicit welcome resend is server-only and uses the stored employee number without changing Auth',async()=>{
+test('Explicit welcome resend is server-only and uses the stored employee number and a fresh recovery link',async()=>{
   const h=harness({users:[{...profile}],provider:'ok'});
   const body={action:'kirimUlangSambutan',usernameTarget:'worker',passwordPegawai:'ExistingOnly123!',no_wa:'6289999999999'};
   for(const headers of [{},{Authorization:'Bearer a.b.c'},{'x-sla-job-key':'forged'}]){
@@ -246,8 +257,12 @@ test('Explicit welcome resend is server-only and uses the stored employee number
   const response=await h.handler(new Request('https://edge.test',{method:'POST',headers:{'x-sla-job-key':'server-only'},body:JSON.stringify(body)}));
   const result=await response.json();assert.equal(result.notifikasiSelamatDatang.terkirim,true);
   assert.equal(h.sends.length,1);assert.equal(h.sends[0].body.target,'6281234567890');
-  assert.ok(!h.calls.some(call=>['PUT','POST','PATCH','DELETE'].includes(call.method)));
-  assert.ok(!JSON.stringify(result).includes('ExistingOnly123!'));
+  const writes=h.calls.filter(call=>['PUT','POST','PATCH','DELETE'].includes(call.method));
+  assert.equal(writes.length,1);
+  assert.match(writes[0].url,/\/auth\/v1\/admin\/generate_link$/);
+  assert.ok(h.sends[0].body.message.includes(activationUrl));
+  assert.ok(!JSON.stringify(h.sends).includes('ExistingOnly123!'));
+  assert.ok(!JSON.stringify(result).includes(activationHash));
 });
 
 test('Resend rejects a missing or mismatched Auth profile before contacting WhatsApp',async()=>{
@@ -256,5 +271,8 @@ test('Resend rejects a missing or mismatched Auth profile before contacting What
     await assert.rejects(h.c.resendProfileWelcome({usernameTarget:'worker',passwordPegawai:'ExistingOnly123!'}));
     assert.equal(h.sends.length,0);
   }
+  const h=harness({users:[{...profile}],activationMismatch:true,provider:'ok'});
+  const result=await h.c.resendProfileWelcome({usernameTarget:'worker'});
+  assert.equal(result.notifikasiSelamatDatang.terkirim,false);
+  assert.equal(h.sends.length,0);
 });
-

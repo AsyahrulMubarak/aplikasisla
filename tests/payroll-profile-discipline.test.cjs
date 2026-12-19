@@ -112,11 +112,12 @@ test('Rekap renders correct roles, wages and one entry per person',()=>{
  const {c,el}=harness();
  c.globalAbsen=['Abu Abdillah','Abu Naura','ABU ABID'].flatMap(n=>monthEvents(n));
  const expected=c.daftarProfilPayroll().reduce((sum,u)=>sum+c.kalkulasiGajiPegawai(u['Nama Asli'],'2026-09',26).totalBersih,0);
- c.document.createElement=tag=>({tag,style:{},children:[],textContent:'',appendChild(node){this.children.push(node);}});
+ c.document.createElement=tag=>({tag,style:{},children:[],get cells(){return this.children;},textContent:'',appendChild(node){this.children.push(node);}});
  c.buatSelRekeningPegawai_=()=>c.document.createElement('td');
- c.kontrolTransferGaji_=new Map();c.buatTandaTransferGaji_=()=>{};
+ c.kontrolTransferGaji_=new Map();c.ringkasanPembayaranGaji_=null;c.buatKontrolPembayaranGaji_=()=>{};
  for(const branch of ['kendari','raha'])el['tabel-dashboard-'+branch]={children:[],replaceChildren(){this.children=[];},appendChild(node){this.children.push(node);}};
- vm.runInContext(html.slice(html.indexOf('        function cabangRekapPayroll_('),html.indexOf('        function kembaliKeLobiAman()')),c);
+ vm.runInContext(html.slice(html.indexOf('        function cabangRekapPayroll_('),html.indexOf('        async function muatRingkasanPembayaranGaji_('))+
+  html.slice(html.indexOf('        function generateDashboardRekap('),html.indexOf('        function kembaliKeLobiAman()')),c);
  c.generateDashboardRekap();const kendari=el['tabel-dashboard-kendari'].children,raha=el['tabel-dashboard-raha'].children;
  const rows=[...kendari,...raha].map(row=>row.children.map(cell=>cell.textContent).join('|')).join('\n');
  assert.match(rows,/MANAGER/);assert.match(rows,/ADMIN_RAHA/);assert.doesNotMatch(rows,/SALES|TEKNISI|1500000/);
@@ -124,10 +125,16 @@ test('Rekap renders correct roles, wages and one entry per person',()=>{
  assert.equal(el['dash-grand-total'].innerText,'Rp '+Math.round(expected));
 });
 test('Dropdown uses canonical profile and has no duplicate names',()=>{
- const {c,el}=harness();
+ const {c}=harness();
+ const options=[];
+ c.Option=class {constructor(text,value){this.text=text;this.value=value;}};
+ c.document.getElementById('pilih-pegawai').add=option=>options.push(option);
  vm.runInContext(html.slice(html.indexOf('        function isiDropdownPegawai('),html.indexOf('        function formatRp(')),c);
- c.isiDropdownPegawai();const options=el['pilih-pegawai'].innerHTML;
- assert.match(options,/Abu Abdillah \(manager\)/);assert.match(options,/Abu Naura \(admin_raha\)/);assert.equal((options.match(/value="Abu Abdillah"/g)||[]).length,1);assert.doesNotMatch(options,/\(sales\)|\(teknisi\)/);
+ c.isiDropdownPegawai();
+ assert.ok(options.some(option=>option.text==='Abu Abdillah (manager)'));
+ assert.ok(options.some(option=>option.text==='Abu Naura (admin_raha)'));
+ assert.equal(options.filter(option=>option.value==='Abu Abdillah').length,1);
+ assert.ok(options.every(option=>!/\(sales\)|\(teknisi\)/.test(option.text)));
 });
 for(const name of ['Abu Abdillah','Abu Naura'])for(const provideUsername of [false,true])test('Allowance save targets intended row '+name+' username='+provideUsername,()=>{
  const {c}=harness();vm.runInContext(save,c);const headers=['Nama Asli','Username','Role','Gaji Pokok','Bonus Tambahan','Hak_Akses_Cabang'];

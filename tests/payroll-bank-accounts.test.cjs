@@ -8,13 +8,21 @@ const root = process.env.PAYROLL_BANK_SOURCE_DIR || path.resolve(__dirname, '..'
 const edge = fs.readFileSync(path.join(root, 'supabase/functions/sla-payroll-attendance/index.ts'), 'utf8');
 const html = fs.readFileSync(process.env.PAYROLL_BANK_HTML || path.join(root, 'slipgaji.html'), 'utf8');
 const sql = fs.readFileSync(path.join(root, 'maintenance/payroll-bank-accounts.sql'), 'utf8');
-const manager = { username:'manager-test', authId:'00000000-0000-4000-8000-000000000001', role:'manager', branch:'Kendari', homeBranch:'Kendari', access:'Semua', salary:3000000 };
+const manager = { username:'manager-test', name:'Manager Test', authId:'00000000-0000-4000-8000-000000000001', role:'manager', branch:'Kendari', homeBranch:'Kendari', access:'Semua', salary:3000000 };
 function edgeHarness() {
   const accounts = new Map(), banks = new Map(), calls = [];
   const c = vm.createContext({ Response, Request, console, Intl, crypto, AbortSignal, URLSearchParams,
     Deno:{env:{get:k=>({SUPABASE_URL:'https://bank.test',SUPABASE_SERVICE_ROLE_KEY:'test-secret',SUPABASE_ANON_KEY:'test-public'})[k]},serve(){}},
     fetch:async(url,options)=>{
       const u = new URL(url); calls.push({url,options});
+      if (u.pathname.endsWith('/users')) {
+        const profiles = [
+          { username:'worker-kendari', hak_akses_cabang:'Kendari' },
+          { username:'worker-raha', hak_akses_cabang:'Raha' }
+        ];
+        const username = u.searchParams.get('username')?.slice(3);
+        return Response.json(username ? profiles.filter(p => p.username === username) : profiles);
+      }
       if (u.pathname.endsWith('/sla_rekening_pegawai')) return Response.json([...accounts].map(([username,nomor_rekening])=>({username,nomor_rekening,nama_bank:banks.get(username)||''})));
       if (u.pathname.endsWith('/sla_simpan_rekening_pegawai') || u.pathname.endsWith('/sla_simpan_rekening_bank_pegawai')) {
         const p = JSON.parse(options.body);
@@ -50,6 +58,19 @@ test('Technician, sales, admin Raha, legacy admin in Raha and unknown roles are 
     assert.equal(calls.length,0);
   }
 });
+test('A branch manager can use bank records only for their verified branch', async()=>{
+  const {c,accounts,calls}=edgeHarness();
+  accounts.set('worker-kendari','001');
+  accounts.set('worker-raha','002');
+  const actor={...manager,access:'Kendari'};
+  const result=await c.dispatch({action:'getRekeningPegawai',cabang:'Raha'},actor);
+  assert.deepEqual(Array.from(result.data,r=>r.username),['worker-kendari']);
+  await assert.rejects(c.dispatch({...body,usernameTarget:'worker-raha'},actor),/di luar hak akses/);
+  assert.ok(!calls.some(call=>call.url.includes('sla_simpan_rekening')));
+  await c.dispatch({...body,nomorLama:'001'},actor);
+  assert.equal(accounts.get('worker-kendari'),body.nomorRekening);
+  assert.equal(accounts.get('worker-raha'),'002');
+});
 test('Leading zeroes, whitespace, empty clearing and persistence across payroll periods', async()=>{
   const {c,accounts}=edgeHarness();
   await c.dispatch({...body,nomorRekening:' 001 234567890 ',periode:'2000-01'},manager);
@@ -75,6 +96,7 @@ test('Bank identity uses username so a second same-name profile cannot overwrite
   assert.equal(accounts.get('worker-kendari'),'001234567890'); assert.equal(accounts.get('duplicate-profile'),'009999');
 });
 class Element {
+  get cells() {return this.children;}
   constructor(tag) {this.tag=tag;this.children=[];this.events={};this.style={};this.attrs={};this.value='';this.disabled=false;}
   appendChild(e){this.children.push(e);return e;}
   replaceChildren(){this.children=[];}
@@ -133,6 +155,7 @@ test('Both rekap branches have nine columns and inserting bank number does not c
   assert.equal((html.match(/<th>Bank &amp; Nomor Rekening<\/th>/g)||[]).length,2);
   assert.equal((html.match(/colspan="8" style="text-align:right;">TOTAL PAYROLL/g)||[]).length,2);
   const {c,ids}=uiHarness();vm.runInContext('rekeningPegawaiSiap_=true;',c);ids.set('pilih-bulan',{value:'2026-09'});
+  c.ringkasanPembayaranGaji_=null;c.buatKontrolPembayaranGaji_=()=>{};
   const kendari={...profile,Username:'worker-kendari','Nama Asli':'Other Employee',Hak_Akses_Cabang:'Kendari'};
   const users=[profile,kendari];c.daftarProfilPayroll=()=>users;c.profilLayakTampilPayroll_=()=>true;c.formatRp=n=>'Rp '+n;
   c.kalkulasiGajiPegawai=name=>({profil:users.find(u=>u['Nama Asli']===name),countKehadiran:2,gajiPokok:1000,totalBersih:900,totalPotongan:100,kasbon:0,totalLembur:0,totalBonusPoin:0,totalBonusPoinTeknisiRaha:0,totalTunjanganTetap:0,feeMarketing:0});

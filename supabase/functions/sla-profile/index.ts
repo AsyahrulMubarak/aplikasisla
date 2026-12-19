@@ -7,9 +7,11 @@ async function requireActiveAccountSession(token,base,key){
 // @ts-nocheck
 // Identity and permissions always come from verified Auth and the stored profile.
 const BASE = (Deno.env.get('SUPABASE_URL') || '').replace(/\/$/, '');
-const SECRET = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default;
+const SECRET_KEYS = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+const SECRET = SECRET_KEYS.sla_rotation_20261128 || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || SECRET_KEYS.default;
 const PUBLIC = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') || '{}').default || Deno.env.get('SUPABASE_ANON_KEY');
-const ORIGINS = new Set(['https://aplikasisla.vercel.app', 'https://aplikasisla-git-codex-supabase-ce8793-asyahrulmubaraks-projects.vercel.app']);
+const APP_ORIGIN = 'https://aplikasisla.vercel.app';
+const ORIGINS = new Set([APP_ORIGIN, 'https://aplikasisla-git-codex-supabase-ce8793-asyahrulmubaraks-projects.vercel.app']);
 const NEUTRAL = { status: 'sukses', pesan: 'Jika akun terdaftar, admin akan menindaklanjuti permintaan reset.', resetSandiVersion: 'supabase-v1' };
 const normalize = v => String(v || '').trim().toLowerCase().replace(/\s+/g, '');
 const roleOf = p => String(p.role || '').trim().toLowerCase();
@@ -48,19 +50,34 @@ async function getProfile(username) {
   if (!Array.isArray(rows) || rows.length > 1) throw new Error('Profil tidak unik.');
   return rows[0] || null;
 }
-async function authenticate(request) {
+async function authenticate(request, body = {}) {
   const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (token.split('.').length !== 3) throw Object.assign(new Error('Sesi Anda tidak sah atau telah kedaluwarsa.'), { httpStatus: 401 });
   const r = await fetch(BASE + '/auth/v1/user', { headers: { apikey: PUBLIC, Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw Object.assign(new Error('Sesi Anda tidak sah atau telah kedaluwarsa.'), { httpStatus: 401 });
   const auth = await r.json();
- await requireActiveAccountSession(token,BASE,PUBLIC);
+  const selecting = body.action === 'selectWorkRole';
+  const readingRoles = body.action === 'validateSession' && body.workRoles === true;
+  let workRole = null;
+  if (selecting || readingRoles) {
+    if (selecting && !['sales', 'teknisi'].includes(body.role)) throw new Error('Pilih peran Sales atau Teknisi.');
+    const context = await fetch(BASE + '/rest/v1/rpc/sla_work_role_context', {
+      method: 'POST', headers: { apikey: PUBLIC, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(selecting ? { p_role: body.role } : {}), signal: AbortSignal.timeout(15000)
+    });
+    workRole = await context.json().catch(() => null);
+    if (!context.ok || typeof workRole?.dual !== 'boolean') throw Object.assign(
+      new Error(workRole?.message || 'Peran kerja belum dapat diverifikasi.'), { httpStatus: context.status }
+    );
+  } else {
+    await requireActiveAccountSession(token, BASE, PUBLIC);
+  }
 
   if (!uuid(auth.id) || !/^[a-z0-9._-]{1,80}@alfacom\.local$/.test(String(auth.email || '').toLowerCase())) throw new Error('Identitas akun tidak valid.');
   const p = await getProfile(auth.email.slice(0, -'@alfacom.local'.length));
   if (!p || p.auth_id !== auth.id || normalize(p.username) + '@alfacom.local' !== auth.email.toLowerCase()) throw new Error('Profil tidak cocok dengan akun yang login.');
   if (await rpc('sla_profile_lock_active', {}) !== true) throw new Error('Pengamanan profil belum siap.');
-  return p;
+  return { ...p, workRole };
 }
 function canReset(actor, target) {
   if (!resetAdmin(actor)) return false;
@@ -98,15 +115,18 @@ function welcomePhone(value) {
   const phone = String(value || '').trim().replace(/[\s().-]/g, '').replace(/^\+/, '').replace(/^0/, '62').replace(/^8/, '628');
   return /^62\d{8,13}$/.test(phone) ? phone : '';
 }
-function profileWelcomeMessage(profile, password) {
-  // A Latin heading fixes the message's base direction. Isolate each paragraph
-  // so Arabic cannot reverse Indonesian punctuation, credentials, or the link.
+function profileWelcomeMessage(profile, activationUrl, automatic = false) {
+  // A Latin line fixes the message's base direction. Isolate each paragraph
+  // so Arabic cannot reverse Indonesian punctuation or the link.
   const ltr = text => '\u200e\u2066' + text + '\u2069\u200e';
   const rtl = text => '\u200f\u2067' + text + '\u2069\u200f';
+  const heading = ltr('ALFACOM MULTI SOLUTION');
+  const greeting = rtl('السلام عليكم ورحمة الله وبركاته');
+  const introduction = ltr('Saya *Abdullah, Asisten SLA Alfacom*. Pesan ini dikirim otomatis oleh sistem SLA.');
   return [
-    ltr('ALFACOM MULTI SOLUTION'),
-    '',
-    rtl('السلام عليكم ورحمة الله وبركاته'),
+    ...(automatic && roleOf(profile) === 'teknisi'
+      ? ['\u200e' + greeting, '', introduction, '', heading]
+      : [heading, '', greeting]),
     '',
     rtl('أهلًا وسهلًا بكم في أسرة ألفاكوم.'),
     rtl('نسأل الله أن يبارك لكم في عملكم، وأن يوفقكم ويسدد خطاكم، ويرزقكم رزقًا حلالًا طيبًا. آمين.'),
@@ -114,34 +134,44 @@ function profileWelcomeMessage(profile, password) {
     ltr(`Selamat datang, ${profile.nama_asli}, di Alfacom Multi Solution.`),
     ltr('Semoga Allah memberkahi pekerjaan Anda, memudahkan urusan, dan memberikan rezeki yang halal serta baik.'),
     '',
-    ltr('Akun SLA Anda sudah aktif:'),
+    ltr('Akun SLA Anda siap digunakan:'),
     ltr(`Cabang: ${profile.hak_akses_cabang === 'Semua' ? 'Semua Cabang (Pusat)' : profile.hak_akses_cabang}`),
     ltr(`Username: ${normalize(profile.username)}`),
-    ltr(`Password: ${password}`),
     '',
-    ltr('Tautan login:'),
-    ltr('https://aplikasisla.vercel.app/'),
+    ltr('Buat kata sandi dengan tautan sekali pakai berikut:'),
+    ltr(activationUrl),
     '',
-    ltr('Silakan login dan ganti password melalui menu Profil. Jaga kerahasiaan akun Anda.')
+    ltr('Jaga kerahasiaan tautan ini. Hubungi admin jika tautan sudah kedaluwarsa.')
   ].join('\n');
 }
-async function sendProfileWelcome(profile, password) {
-  const pending = { terkirim: false, pesan: 'Profil tersimpan, tetapi pengiriman WhatsApp selamat datang belum terkonfirmasi. Hubungi pegawai untuk memberikan akses akun.' };
+async function sendProfileWelcome(profile, automatic = false) {
+  const pending = { terkirim: false, pesan: 'Profil tersimpan, tetapi pengiriman tautan aktivasi belum terkonfirmasi. Hubungi admin untuk menindaklanjuti.' };
   const phone = welcomePhone(profile.no_wa);
   const token = Deno.env.get('FONNTE_TOKEN') || Deno.env.get('FONNTE_TOKEN_CADANGAN') || '';
   if (!phone || !token) return pending;
   try {
-    // Credentials stay in memory and go only to the new employee; never persist or log the message.
+    const activation = await requestJson('/auth/v1/admin/generate_link', 'POST', {
+      type: 'recovery', email: normalize(profile.username) + '@alfacom.local'
+    });
+    if (activation?.id !== profile.auth_id || activation.verification_type !== 'recovery' ||
+        !/^[a-f0-9]{56,64}$/.test(activation.hashed_token || '')) return pending;
+    // A URL fragment keeps the one-time token out of the application's HTTP request.
+    const activationUrl = APP_ORIGIN + '/#activation=' + activation.hashed_token;
     const response = await fetch('https://api.fonnte.com/send', { method: 'POST', headers: { Authorization: token },
-      body: new URLSearchParams({ target: phone, message: profileWelcomeMessage(profile, password), countryCode: '0' }),
+      body: new URLSearchParams({ target: phone, message: profileWelcomeMessage(profile, activationUrl, automatic), countryCode: '0' }),
       signal: AbortSignal.timeout(15000) });
     const result = await response.json();
-    if (response.ok && result.status === true) return { terkirim: true, pesan: 'WhatsApp selamat datang dan akses akun sudah dikirim ke nomor pegawai.' };
-  } catch { /* An uncertain delivery must not roll back the saved account or resend its password. */ }
+    if (response.ok && result.status === true) return { terkirim: true, pesan: 'Tautan aktivasi sudah dikirim ke nomor WhatsApp pegawai.' };
+  } catch { /* An uncertain delivery must not roll back the saved account. */ }
   return pending;
 }
 async function manageProfile(body, actor) {
   const data = body.profil || {}, login = normalize(data.username || body.usernameTarget);
+  const changeRoles = Object.hasOwn(body, 'peranGanda');
+  if (changeRoles && (body.action !== 'ubahProfil' || typeof body.peranGanda !== 'boolean' ||
+      !masterAdmin(actor) || !['kendari', 'semua'].includes(accessOf(actor)))) {
+    throw new Error('Hanya Admin Kendari yang dapat mengatur peran tambahan di Edit Profil.');
+  }
   const old = await getProfile(login);
   if (body.action === 'buatProfil') {
     if (!masterAdmin(actor)) throw new Error('Hanya Admin Kendari dapat membuat profil baru.');
@@ -169,7 +199,7 @@ async function manageProfile(body, actor) {
       } else throw error;
     }
     await audit(actor, rows[0].username, 'buatProfil');
-    const notifikasiSelamatDatang = await sendProfileWelcome(rows[0], password);
+    const notifikasiSelamatDatang = await sendProfileWelcome(rows[0], true);
     return { status: 'sukses', data: rows, userId: created.id, passwordDiubah: true, notifikasiSelamatDatang };
   }
   if (!old) throw new Error('Profil tidak ditemukan.');
@@ -190,15 +220,29 @@ async function manageProfile(body, actor) {
     if (record.email.length > 254 || record.no_wa.length > 30) throw new Error('Kontak profil terlalu panjang.');
   }
   if (body.passwordBaru) safePassword(body.passwordBaru);
-  const rows = await rest('users', 'username=eq.' + encodeURIComponent(old.username) + '&auth_id=eq.' + actorIdFilter(old.auth_id), 'PATCH', record);
+  let rows;
+  if (changeRoles) {
+    if (own || !uuid(old.auth_id) || !old.account_active || old.account_sync_pending ||
+        !['teknisi', 'sales'].includes(roleOf(old)) || roleOf(old) !== record.role) {
+      throw new Error('Pilih pegawai Teknisi atau Sales yang aktif dan pertahankan peran utamanya.');
+    }
+    // One transaction for the validated profile, enrollment and session revocation.
+    rows = await rpc('sla_update_profile_work_roles', {
+      p_actor: actor.auth_id, p_username: old.username, p_enabled: body.peranGanda,
+      p_profile: { ...record, auth_id: old.auth_id, gaji_pokok: Number(old.gaji_pokok || 0) }
+    });
+  } else {
+    rows = await rest('users', 'username=eq.' + encodeURIComponent(old.username) + '&auth_id=eq.' + actorIdFilter(old.auth_id), 'PATCH', record);
+  }
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error('Pembaruan profil belum terkonfirmasi.');
   await audit(actor, old.username, 'ubahProfil');
+  const result = { status: 'sukses', data: rows, ...(changeRoles ? { peranGanda: body.peranGanda } : {}) };
   let reset = {};
   if (body.passwordBaru) {
     try { reset = await changePassword({ targetUsername: old.username, passwordBaru: body.passwordBaru }, actor); }
-    catch { return { status: 'sukses', data: rows, passwordDiubah: false, pesan: 'Profil tersimpan, tetapi password belum berubah. Gunakan bagian Reset Password atau coba lagi.' }; }
+    catch { return { ...result, passwordDiubah: false, pesan: 'Profil tersimpan, tetapi password belum berubah. Gunakan bagian Reset Password atau coba lagi.' }; }
   }
-  return { status: 'sukses', data: rows, ...reset };
+  return { ...result, ...reset };
 }
 const actorIdFilter = id => uuid(id) ? encodeURIComponent(id) : '00000000-0000-4000-8000-000000000000';
 async function changePassword(body, actor) {
@@ -308,12 +352,10 @@ async function jobAuthorized(request) {
 async function resendProfileWelcome(body) {
   const profile = await getProfile(body.usernameTarget);
   if (!profile) throw new Error('Profil pegawai tidak ditemukan.');
+  if (profile.account_active === false || profile.account_sync_pending === true) throw new Error('Akun pegawai tidak aktif.');
   await authUserForProfile(profile);
   if (!welcomePhone(profile.no_wa)) throw new Error('Nomor WhatsApp pegawai tidak valid.');
-  // Explicit server-only resend uses a supplied existing password; it never resets
-  // Auth or accepts a caller-provided recipient. Nothing is queued for retry.
-  const password = safePassword(body.passwordPegawai);
-  return { status: 'sukses', notifikasiSelamatDatang: await sendProfileWelcome(profile, password) };
+  return { status: 'sukses', notifikasiSelamatDatang: await sendProfileWelcome(profile) };
 }
 async function setAccountAccess(body,actor){
  if(!resetAdmin(actor))throw new Error('Hanya admin dapat mengelola akses akun.');
@@ -347,7 +389,9 @@ async function dispatch(body, actor) {
   if (body.action === 'resetPassword') return changePassword(body, actor);
   if (body.action === 'getPermintaanResetSandi') return listResetRequests(actor);
   if (body.action === 'reconcileSupabaseAuthProfiles') return reconcileAuthProfiles(actor);
-  if (body.action === 'validateSession') return { status: 'sukses', user: { Username: actor.username, Role: actor.role,
+  if (body.action === 'validateSession' || body.action === 'selectWorkRole') return { status: 'sukses', user: {
+    Username: actor.username, Role: actor.workRole ? actor.workRole.role || '' : actor.role,
+    ...(actor.workRole?.dual ? { PeranGanda: true, PeranUtama: actor.role, PerluPilihPeran: !actor.workRole.role } : {}),
     'Nama Asli': actor.nama_asli, Email: actor.email, 'No WA': actor.no_wa, Hak_Akses_Cabang: actor.hak_akses_cabang || actor.cabang,
     'Gaji Pokok': actor.gaji_pokok, 'Bonus Tambahan': actor.bonus_tambahan, 'Target Sales (Rp)': actor.target_sales_rp } };
   throw new Error('Operasi profil tidak dikenal.');
@@ -371,10 +415,15 @@ Deno.serve(async request => {
       if (!await jobAuthorized(request)) return reply({ status: 'gagal', pesan: 'Akses server diperlukan.' }, origin, 403);
       await resetNotifications(); return reply({ status: 'sukses' }, origin);
     }
-    return reply(await dispatch(body, await authenticate(request)), origin);
+    return reply(await dispatch(body, await authenticate(request, body)), origin);
   } catch (error) {
     // Never log request bodies: they may contain a password.
     console.error('SLA Profil: permintaan ditolak atau layanan gagal.');
     return reply({ status: 'gagal', pesan: error?.message || 'Layanan profil belum berhasil.' }, origin, error?.httpStatus === 401 ? 401 : 200);
   }
 });
+
+
+
+
+

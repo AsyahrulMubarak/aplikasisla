@@ -16,7 +16,7 @@ function harness(profile = user('Muaz')) {
     };
     const c = vm.createContext({ console, cabangAktif: 'Kendari', penggunaAktif: profile, API_URL_CABANG: { Kendari: 'test', Raha: 'test' }, document: { getElementById: node }, globalUsers: [], globalTickets: [], globalGaransi: [], globalPenjualan: [], globalProspek: [], hitungDurasiJamKerjaMs: () => 0, formatRp: value => 'Rp ' + value, tetapkanHtmlAman_: (element, content) => { element.innerHTML = content; } });
     const names = ['normalisasiCabang', 'rolePengguna', 'hakAksesCabangPengguna', 'roleAdalahAdminOperasional_', 'roleAdalahManajemen_', 'penggunaSalesLintasCabang_', 'penggunaBolehMengaksesCabang', 'dataSesuaiCabangAktif_', 'parseSafeDate', 'daftarTeknisiUnikTiket_', 'amanTeks_', 'poinHangusKarenaSLA_', 'statusPoinSudahCair_', 'normalisasiNoTransaksiNota_', 'tanggalNotaDariNomorTransaksi_', 'rekapStatusNotaIpos_', 'renderDashboard', 'buatHtmlKartuTeknisi_', 'buatHtmlKartuSales_', 'buatHtmlPerformaAdmin_', 'aturTataLetakLobby_', 'tampilkanRingkasanLobby_', 'ambilProfilTeknisiRingkasanLobby_'];
-    vm.runInContext(moduleSource + '\n' + names.map(extract).join('\n'), c);
+    vm.runInContext(moduleSource + '\n' + [...names, 'kepalaTeknisiKendariAktif_', 'buatHtmlDasborTimTeknisi_'].map(extract).join('\n'), c);
     node('filter-bulan-dash').value = '10'; node('filter-tahun-dash').value = '2026'; node('lobby-periode').value = '2026-10';
     return { c, node };
 }
@@ -51,6 +51,31 @@ test('Raha and empty periods show independent totals and retain zero-completion 
     assert.equal(empty.teknisi.length, 4);
     const content = c.buatHtmlDiagramPekerjaanTeknisi_('Muaz', empty) + c.buatHtmlDiagramPerbandinganTeknisi_(empty);
     assert.match(content, /Belum ada tiket selesai/); assert.ok(!/NaN|Infinity|undefined/.test(content));
+});
+test('technician workspace renders branch aggregates from the active session without admin or peer bonus panels', () => {
+    const { c, node } = harness({ ...user('Juna'), PeranGanda: true });
+    c.globalTickets = [ticket('1', 'Juna, Muaz')];
+    const october = { juna: { tim: 1, resp_tepat: 1, peng_tepat: 1 }, muaz: { solo: 4, tim: 1, resp_telat: 2 } };
+    const report = { roster: { juna: 'Juna', muaz: 'Muaz', zero: 'Zero' },
+        completed: { '2026-10': 5, '2026-11': 2, all: 7 },
+        performance: { '2026-10': october, all: { ...october, muaz: { solo: 6, tim: 1 } } } };
+    c.ringkasanTiketSelesaiCabang_ = { user: c.penggunaAktif, cabang: 'Kendari', perBulan: report.completed, rekapTim: report };
+    c.renderDashboard();
+    const html = node('dash-tek-content').innerHTML;
+    assert.match(html, /Jumlah Tiket Selesai per Teknisi/);
+    assert.match(html, /5 tiket selesai pada cabang ini/);
+    assert.match(html, /Solo 4 · Tim 1/);
+    assert.match(html, /Zero/);
+    assert.doesNotMatch(html, /Performa Saya|dashboard-results--admin|data-achievement-person="Muaz"/);
+    assert.equal((html.match(/achievement-bonus/g) || []).length, 1);
+    node('filter-bulan-dash').value = 'all';
+    c.renderDashboard();
+    assert.match(node('dash-tek-content').innerHTML, /7 tiket selesai pada cabang ini/);
+    assert.match(node('dash-tek-content').innerHTML, /Solo 6 · Tim 1/);
+    c.ringkasanTiketSelesaiCabang_.cabang = 'Raha';
+    c.renderDashboard();
+    assert.match(node('dash-tek-content').innerHTML, /Rekap tim belum tersedia/);
+    assert.doesNotMatch(node('dash-tek-content').innerHTML, />Muaz<|dashboard-results--admin/);
 });
 test('team dashboard and management lobbies rank descending, retain zero values, and show each solo/team breakdown', () => {
     for (const role of ['manager', 'direktur']) {

@@ -1,4 +1,13 @@
 .lobby-credit-panel{grid-column:1/-1;min-width:0}
+.lobby-credit-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;max-width:100%}
+.lobby-credit-field{display:grid;gap:4px}
+.lobby-credit-field label{margin:0;color:var(--theme-muted);font-size:12px;font-weight:600}
+.lobby-credit-controls select{min-height:44px;width:auto;margin:0;padding:0 8px;border:1px solid var(--theme-border);border-radius:9px;background:var(--theme-soft);color:var(--theme-text);font:inherit;font-size:16px;cursor:pointer;transition:border-color .15s}
+.lobby-credit-controls select:focus{background:var(--theme-soft);border-color:var(--theme-blue);box-shadow:none}
+.lobby-credit-controls #lobby-credit-month{min-width:120px}
+.lobby-credit-controls #lobby-credit-year{min-width:74px}
+.lobby-credit-controls .lobby-refresh{min-width:44px;min-height:44px;margin:0}
+.lobby-credit-controls :is(select,button):focus-visible{outline:2px solid var(--theme-blue);outline-offset:2px}
 .credit-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:14px}
 .credit-person{background: var(--theme-surface, #fff);border: 1px solid var(--theme-border, #dbe5f2);border-radius:16px;padding:17px;min-width:0;color: var(--theme-text, #15304e);box-shadow:0 3px 14px #132f5405}
 .credit-person-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:17px}
@@ -20,5 +29,5 @@
 .credit-sales-target{display:grid;grid-template-columns:1fr auto;gap:2px 8px}.credit-sales-target strong{font-size:11px;color: var(--theme-text, #334e70);font-variant-numeric:tabular-nums}.credit-sales-target small{grid-column:1/-1;font-size:10px;overflow-wrap:anywhere}
 #lobby-credit-status{font-size:11px;line-height:1.6;color: var(--theme-muted, #63758c);margin:13px 0 0}
 @media(max-width:430px){.credit-person{padding:14px}.credit-list{gap:11px}}
-@media(prefers-reduced-motion:reduce){.credit-fill{transition:none}}
+@media(prefers-reduced-motion:reduce){.credit-fill,.lobby-credit-controls select{transition:none}}
 .credit-grade-summary{background: var(--theme-tint-blue, #eff6ff);border: 1px solid var(--theme-border-blue, #bfdbfe);border-radius:8px;padding:10px 12px;margin:10px 0}.credit-grade-summary span,.credit-grade-summary small{display:block;font-size:11px;color: var(--theme-muted, #475569)}.credit-grade-total{display:block;font-size:24px;line-height:1.5;color: var(--theme-blue, #1d4ed8)}

@@ -10,6 +10,7 @@
     "build": "npm test && node scripts/build-static.cjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.5.8"
+    "@electric-sql/pglite": "0.5.8",
+    "playwright": "1.65.1"
   }
 }

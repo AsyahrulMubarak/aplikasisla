@@ -29,37 +29,60 @@ const pick=(r,keys)=>Object.fromEntries(keys.map(k=>[k,r[k]??null]));
 const guard=(table,id,row,keys)=>({table,id,expected:pick(row,keys)});
 const markerExists=(row,m)=>String(row.status_peringatan||'').includes(m);
 const ticketText=(t,title,detail)=>`${title}\n\nCabang ${branchOf(t)}\n🎫 *ID Tiket:* ${t.id_tiket}\n🏢 *Klien:* ${t.klien_lokasi||'-'}\n🛠️ *Pekerjaan:* ${t.jenis_pekerjaan||'-'}\n\n${detail}\n🌐 https://aplikasisla.vercel.app/`;
-export function ticketReminders(tickets,users,warranties,now=new Date()){
+const appointmentTime = new Intl.DateTimeFormat('id-ID', {
+ timeZone:'Asia/Makassar', dateStyle:'long', timeStyle:'short',
+});
+export function ticketReminders(tickets,users,warranties,now=new Date(),technicianClocks=null){
  const events=[],h=Number(new Date(now.getTime()+8*3600000).getUTCHours()),sunday=new Date(now.getTime()+8*3600000).getUTCDay()===0;
- if(sunday)return events;
  for(const t of tickets){
   const b=branchOf(t),status=norm(t.status),close=b==='Raha'?20:17;
-  if(h<8||h>=close||['cancel','batal','pending','outsource'].includes(status))continue;
+  const branchOpen=!sunday&&h>=8&&h<close;
+  const unassigned=['','-','belum ditugaskan'].includes(norm(t.teknisi));
+  const appointment=Date.parse(t.jadwal_klien);
+  const untilAppointment=appointment-now.getTime();
+  if(unassigned&&untilAppointment>0&&untilAppointment<=2*3600000&&!['selesai','closed','cancel','batal'].includes(status)){
+   const target=messages(admins(users,b),ticketText(t,'*PENGINGAT JANJI KLIEN*',
+    `Jadwal ${appointmentTime.format(appointment)} WITA. Teknisi masih belum ditentukan. Mohon tugaskan teknisi sebelum jadwal.`));
+   if(target.length)events.push({key:`ticket:${b}:${t.id_tiket}:janji:${t.versi_jadwal}`,branch:b,kind:'ticket_reminder',
+    guard:{...guard('tiket',t.id_tiket,t,['jadwal_klien','versi_jadwal']),appointmentReminder:true},messages:target});
+  }
+  if(['cancel','batal','pending','outsource'].includes(status))continue;
   const g=guard('tiket',t.id_tiket,t,['status','teknisi','waktu_lapor','waktu_penugasan','waktu_selesai','waktu_respon','tenggat_respon','tenggat_waktu','tenggat_pengganti']);
+  if(t.jadwal_klien) Object.assign(g.expected,pick(t,['jadwal_klien','versi_jadwal']));
   const add=(marker,recipients,text,extra={})=>{
    if(markerExists(t,marker))return;
    const target=messages(recipients,text);if(!target.length)return;
    // Deadline/assignment changes start a new reminder cycle; retries reuse the same key.
-   const cycle=[t.waktu_penugasan||t.waktu_lapor,t.tenggat_respon,t.tenggat_pengganti||t.tenggat_waktu].join('|');
-   events.push({key:`ticket:${b}:${t.id_tiket}:${marker}:${cycle}`,branch:b,kind:'ticket_reminder',guard:{...g,...extra},marker,messages:target});
+   const cycle=[t.waktu_penugasan||t.waktu_lapor,t.tenggat_respon,t.tenggat_pengganti||t.tenggat_waktu];
+   if(t.jadwal_klien&&['ADMIN_SLA_FAILED','MANAJEMEN_MENUNGGU_3H'].includes(marker))cycle.push(t.versi_jadwal);
+   events.push({key:`ticket:${b}:${t.id_tiket}:${marker}:${cycle.join('|')}`,branch:b,kind:'ticket_reminder',guard:{...g,...extra},marker,messages:target});
   };
-  if(status==='selesai'){
-   if(!warranties.some(w=>w.referensi_tiket_nota===t.id_tiket&&branchOf(w)===b)&&workHours(t.waktu_selesai,now,b)>=9)
+  if(['selesai','closed'].includes(status)){
+   if(branchOpen&&!warranties.some(w=>w.referensi_tiket_nota===t.id_tiket&&branchOf(w)===b)&&workHours(t.waktu_selesai,now,b)>=9)
     add('ADMIN_NOTA_FAILED',[...admins(users,b),...managers(users,b)],ticketText(t,'🚨 *SLA ADMIN GAGAL (BUAT NOTA)*','Tiket selesai sudah lebih dari 9 jam kerja belum dibuatkan nota dan garansi. Mohon segera diproses.'),{noWarranty:true});
    continue;
   }
-  if(!norm(t.teknisi)||['-','belum ditugaskan'].includes(norm(t.teknisi))){
-   if(workHours(t.waktu_lapor,now,b)>=27){
+  if(unassigned){
+   const late=t.jadwal_klien
+    ? t.distribusi_terlambat||(!t.waktu_distribusi_pertama&&Date.parse(t.tenggat_distribusi_jadwal)<=now.getTime())
+    : workHours(t.waktu_lapor,now,b)>=27;
+   if(branchOpen&&late){
     add('ADMIN_SLA_FAILED',admins(users,b),ticketText(t,'⚠️ *SLA ADMIN GAGAL (BUTUH TEKNISI)*','Tiket sudah menunggu penugasan lebih dari 3 hari kerja. Mohon segera tugaskan teknisi.'));
     add('MANAJEMEN_MENUNGGU_3H',managers(users,b),ticketText(t,'⚠️ *ESKALASI TIKET MENUNGGU TEKNISI*','Tiket sudah menunggu penugasan lebih dari 3 hari kerja. Mohon evaluasi dan arahkan Admin untuk menetapkan teknisi.'));
    }
    continue;
   }
+  const clock=technicianClocks?.get(t.id_tiket);
+  if(technicianClocks ? !clock : !branchOpen)continue;
   const tech=namedRecipients(users,t.teknisi);
-  if(['menunggu','claim garansi'].includes(status)&&!t.waktu_respon&&t.tenggat_respon&&Number.isFinite(Date.parse(t.tenggat_respon))&&workHours(now,t.tenggat_respon,b)<=0.25)
-   add('RESPON_WARNED',tech,ticketText(t,'🚨 *DARURAT: SLA RESPON*','Waktu respons pertama tersisa paling lama 15 menit kerja atau telah lewat. Segera tekan On Progress.'));
+  const responseHours=clock ? (clock.sisa_respon_detik ?? Infinity)/3600 : workHours(now,t.tenggat_respon,b);
+  if(['menunggu','claim garansi'].includes(status)&&!t.waktu_respon&&t.tenggat_respon&&Number.isFinite(Date.parse(t.tenggat_respon))&&responseHours<=0.25)
+   add('RESPON_WARNED',tech,ticketText(t,'🚨 *DARURAT: SLA RESPON*',t.jadwal_klien
+    ? 'Waktu respons pertama tersisa paling lama 15 menit kerja atau telah lewat. Segera konfirmasi terima tugas.'
+    : 'Waktu respons pertama tersisa paling lama 15 menit kerja atau telah lewat. Segera tekan On Progress.'));
   const deadline=t.tenggat_pengganti||t.tenggat_waktu;
-  if(deadline&&Number.isFinite(Date.parse(deadline))&&workHours(now,deadline,b)<=2)
+  const workRemaining=clock ? (clock.sisa_pengerjaan_detik ?? Infinity)/3600 : workHours(now,deadline,b);
+  if(deadline&&Number.isFinite(Date.parse(deadline))&&!(untilAppointment>0)&&workRemaining<=2)
    add('PENGERJAAN_WARNED',tech,ticketText(t,'⏰ *PERINGATAN SLA PENGERJAAN*','Waktu pengerjaan tersisa paling lama 2 jam kerja atau telah lewat. Segera selesaikan atau ajukan Pending beserta alasannya.'));
  }
  return events;
@@ -88,22 +111,74 @@ export function prospectReminders(prospects,users,now=new Date()){
  }
  return events;
 }
-export function warrantyReminders(warranties,tickets,now=new Date()){
- const events=[],seen=new Set(warranties.filter(w=>w.follow_up_after_sales_terkirim).map(w=>`warranty:${branchOf(w)}:${w.referensi_tiket_nota}:${Number(w.durasi_hari)===7?5:Number(w.durasi_hari)===30?7:30}`));
+const warrantyFollowUpDay=duration=>duration===7?5:duration===30?7:duration>=90&&duration<=365?30:0;
+const warrantyCycle=item=>({id:String(item.id),start:new Date(item.tanggal_mulai).toISOString(),end:new Date(item.tanggal_habis).toISOString()});
+const sameWarrantyCycle=(a,b)=>a.id===b.id&&Date.parse(a.start)===Date.parse(b.start)&&Date.parse(a.end)===Date.parse(b.end);
+function warrantyDate(value){
+ const local=new Date(Date.parse(value)+8*3600000),months=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+ return `${local.getUTCDate()} ${months[local.getUTCMonth()]} ${local.getUTCFullYear()}, ${String(local.getUTCHours()).padStart(2,'0')}.${String(local.getUTCMinutes()).padStart(2,'0')} WITA`;
+}
+export async function warrantyReminders(warranties,tickets,now=new Date()){
+ const events=[];
  for(const w of warranties){
-  const b=branchOf(w),duration=Number(w.durasi_hari),due=duration===7?5:duration===30?7:duration>=90&&duration<=365?30:0;
-  const key=`warranty:${b}:${w.referensi_tiket_nota}:${due}`;
-  if(!due||seen.has(key)||norm(w.status)!=='aktif'||w.follow_up_after_sales_terkirim)continue;
-  const t=tickets.find(t=>t.id_tiket===w.referensi_tiket_nota&&branchOf(t)===b);
-  if(!t||norm(t.status)!=='selesai'||!Number.isFinite(Date.parse(t.waktu_selesai)))continue;
-  if(Math.round((Date.parse(day(now))-Date.parse(day(t.waktu_selesai)))/86400000)!==due||w.tanggal_habis&&Date.parse(w.tanggal_habis)<now.getTime())continue;
+  if(norm(w.status)!=='aktif'||w.garansi_hangus_pada)continue;
+  const b=branchOf(w),t=tickets.find(t=>t.id_tiket===w.referensi_tiket_nota&&branchOf(t)===b);
+  if(!t||norm(t.status)!=='selesai')continue;
   const p=phone(t.no_wa_klien);if(!p)continue;
-  const g=guard('garansi',w.id_garansi,w,['status','durasi_hari','follow_up_after_sales_terkirim','tanggal_habis','referensi_tiket_nota']);
-  g.ticket=guard('tiket',t.id_tiket,t,['status','waktu_selesai','no_wa_klien']);
-  events.push({key,branch:b,kind:'warranty_followup',guard:g,marker:`HARI_${due}`,messages:[{phone:p,message:`Assalamu'alaikum, Sahabat Alfacom.\n\nKami dari *Alfacom Multi Solution* ingin memastikan hasil instalasi/perbaikan *${w.barang_jasa||t.jenis_pekerjaan||'-'}* berfungsi dengan lancar.\n\nGaransi ${duration} hari Anda masih dalam periode layanan. Jika ada kendala, cek status dan ajukan klaim melalui:\nhttps://aplikasisla.vercel.app/?track=${encodeURIComponent(t.id_tiket)}\n\nTerima kasih atas kepercayaannya.`}]});
-  seen.add(key);
+  const detailed=Array.isArray(w.item_garansi)&&w.item_garansi.length>0;
+  // Old cards retain their recorded coverage; job descriptions are never coverage.
+  const items=detailed?w.item_garansi:[{id:'legacy',nama:w.barang_jasa,durasi_hari:w.durasi_hari,status:w.status,
+   tanggal_mulai:w.tanggal_mulai||w.waktu_diambil||t.waktu_selesai,tanggal_habis:w.tanggal_habis}];
+  const active=items.filter(i=>i&&i.id&&String(i.nama||'').trim()&&Number(i.durasi_hari)>0&&norm(i.status)==='aktif'&&
+   Number.isFinite(Date.parse(i.tanggal_mulai))&&Date.parse(i.tanggal_mulai)<=now.getTime()&&Date.parse(i.tanggal_habis)>now.getTime());
+  const attempts=Array.isArray(w.after_sales_item_attempts)?w.after_sales_item_attempts:[];
+  const prior=attempts.flatMap(a=>['sending','sent','uncertain','failed'].includes(a.state)&&Array.isArray(a.items)?a.items:[]);
+  const legacyMarker=String(w.follow_up_after_sales_terkirim||'').trim(),legacyDay=Number(legacyMarker.match(/^HARI_(\d+)\b/)?.[1]);
+  const due=active.filter(i=>{
+   const dueDay=warrantyFollowUpDay(Number(i.durasi_hari));
+   if(!dueDay||Math.round((Date.parse(day(now))-Date.parse(day(i.tanggal_mulai)))/86400000)<dueDay)return false;
+   if(prior.some(sent=>sameWarrantyCycle(sent,warrantyCycle(i))))return false;
+   // Preserve old deliveries while letting other item durations follow their own schedule.
+   if(legacyMarker&&!legacyMarker.startsWith('ITEMS_V2')&&(!detailed||legacyDay===dueDay))return false;
+   return !attempts.some(a=>['sending','sent','uncertain','failed'].includes(a.state)&&!Array.isArray(a.items)&&
+    (!detailed||Number(String(a.legacyMarker||'').match(/^HARI_(\d+)\b/)?.[1])===dueDay));
+  });
+  if(!due.length)continue;
+  const g=guard('garansi',w.id_garansi,w,['status','durasi_hari','follow_up_after_sales_terkirim','tanggal_mulai','tanggal_habis','referensi_tiket_nota','barang_jasa','item_garansi','garansi_hangus_pada']);
+  g.ticket=guard('tiket',t.id_tiket,t,['status','no_wa_klien']);
+  g.warrantyItemsDue=due.map(warrantyCycle);
+  g.warrantyMessageVersion=3;
+  g.warrantyAsOfDate=day(now);
+  g.warrantyExpiresAt=new Date(Math.min(...due.map(i=>Date.parse(i.tanggal_habis)))).toISOString();
+  const lines=due.map((i,n)=>{
+   const remaining=Math.round((Date.parse(day(i.tanggal_habis))-Date.parse(day(now)))/86400000);
+   return `${n+1}. *${String(i.nama).trim().replace(/\s+/g,' ')}*\n   Masa garansi: ${Number(i.durasi_hari)} hari\n   Berakhir: ${warrantyDate(i.tanggal_habis)}\n   Sisa garansi: ${remaining>0?remaining+' hari kalender':'berakhir hari ini'}`;
+  }).join('\n\n');
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(g)))),x=>x.toString(16).padStart(2,'0')).join('');
+  const key=`warranty-items:v3:${b}:${hash}`;
+  events.push({key,branch:b,kind:'warranty_followup',guard:g,marker:'ITEMS_V2',messages:[{phone:p,message:`Assalamu'alaikum, Sahabat Alfacom.\n\nKami dari *Alfacom Multi Solution* ingin memastikan item yang kami garansikan berfungsi dengan lancar.\n\n*Kartu garansi: ${w.id_garansi}*\n*Item garansi pada tindak lanjut ini:*\n\n${lines}\n\nSisa garansi dihitung berdasarkan tanggal WITA. Jika ada kendala pada item di atas, cek status dan ajukan klaim sebelum masa garansinya berakhir melalui:\nhttps://aplikasisla.vercel.app/?track=${encodeURIComponent(t.id_tiket)}\n\nTerima kasih atas kepercayaannya.`}]});
  }
  return events;
+}
+function pickupReminderText(warranty,ticket,branch,ready){
+ const items=[warranty.barang_jasa,ticket.jenis_pekerjaan]
+  .map(value=>String(value??'').split('#').map(part=>part.replace(/\s+/g,' ').trim()).filter(Boolean))
+  .find(parts=>parts.length)??['Barang servis'];
+ const deadline=new Intl.DateTimeFormat('id-ID',{dateStyle:'long',timeZone:'Asia/Makassar'})
+  .format(new Date(Date.parse(day(ready))+7*86400000));
+ const details=items.slice(1).join(' · ');
+ const mixed=new Set((warranty.item_garansi||[]).map(i=>Number(i.durasi_hari)).filter(days=>days>0)).size>1;
+ const policy=mixed
+  ? 'Mulai hari ke-8 dikenakan biaya penitipan *Rp1.000 per hari*. Batas pengambilan mengikuti durasi tiap item, minimal 7 hari dan maksimal 30 hari. Garansi item yang belum hangus berlaku penuh sejak barang diambil.'
+  : 'Mulai hari ke-8 sejak barang siap diambil, garansi servis hangus dan biaya penitipan *Rp1.000 per hari* berlaku.';
+ return [
+  "Assalamu'alaikum, Sahabat Alfacom.",
+  `*Pengingat pengambilan barang servis*\nBarang Anda sudah siap diambil di *Alfacom ${branch}*.`,
+  `*No. tiket:* ${ticket.id_tiket}\n*Barang:* ${items[0]}${details?'\n*Detail:* '+details:''}`,
+  `*Batas pengambilan tanpa biaya:* ${deadline} (WITA)\n${policy}`,
+  `*Cek status tiket:*\nhttps://aplikasisla.vercel.app/?track=${encodeURIComponent(ticket.id_tiket)}`,
+  'Terima kasih.',
+ ].join('\n\n');
 }
 export function storageReminders(warranties,tickets,previous=[],now=new Date()){
  const events=[];
@@ -116,12 +191,13 @@ export function storageReminders(warranties,tickets,previous=[],now=new Date()){
   const g=guard('garansi',w.id_garansi,w,['status','waktu_diambil','waktu_siap_diambil','riwayat_follow_up']);g.ticket=guard('tiket',t.id_tiket,t,['status','waktu_selesai','no_wa_klien']);
   if(age>=31){events.push({key:`storage:${b}:${w.id_garansi}:expired`,branch:b,kind:'storage_expired',guard:g,messages:[]});continue;}
   const due=age>=5&&age<8?5:age>=28&&age<31?28:0;if(!due)continue;
+  if(due===5)g.expected.item_garansi=w.item_garansi??[];
   const history=String(w.riwayat_follow_up||''),marks=[...history.matchAll(new RegExp('\\[PENITIPAN_H'+due+':([A-Z]+)','g'))];
   if(marks.length&&['DIPROSES','DIANTREKAN'].includes(marks.at(-1)[1]))continue;
   if(due===5&&(previous.some(p=>p.id_garansi===w.id_garansi&&p.terkirim_pada)||/(HARI[_ ]?5|HARI KE-?5|H-5)/i.test(history)))continue;
   const p=phone(t.no_wa_klien);if(!p)continue;
-  const detail=due===5?'Mohon segera diambil. Setelah 7 hari sejak siap diambil, garansi hangus dan biaya penitipan Rp1.000/hari mulai hari ke-8.':'Mohon segera diambil. Barang mendekati batas penyimpanan 30 hari; mulai hari ke-31 tidak lagi menjadi tanggung jawab penyimpanan Alfacom.';
-  events.push({key:`storage:${b}:${w.id_garansi}:H${due}`,branch:b,kind:'storage_reminder',guard:g,marker:`PENITIPAN_H${due}`,messages:[{phone:p,message:`Assalamu'alaikum, Sahabat Alfacom.\n\nBarang servis *${w.barang_jasa||t.jenis_pekerjaan||'-'}* (tiket ${t.id_tiket}) sudah menunggu pengambilan ${age} hari.\n\n${detail}\n\nhttps://aplikasisla.vercel.app/?track=${encodeURIComponent(t.id_tiket)}`} ]});
+  const message=due===5?pickupReminderText(w,t,b,ready):`Assalamu'alaikum, Sahabat Alfacom.\n\nBarang servis *${w.barang_jasa||t.jenis_pekerjaan||'-'}* (tiket ${t.id_tiket}) sudah menunggu pengambilan ${age} hari.\n\nMohon segera diambil. Barang mendekati batas penyimpanan 30 hari; mulai hari ke-31 tidak lagi menjadi tanggung jawab penyimpanan Alfacom.\n\nhttps://aplikasisla.vercel.app/?track=${encodeURIComponent(t.id_tiket)}`;
+  events.push({key:`storage:${b}:${w.id_garansi}:H${due}`,branch:b,kind:'storage_reminder',guard:g,marker:`PENITIPAN_H${due}`,messages:[{phone:p,message}]});
  }
  return events;
 }

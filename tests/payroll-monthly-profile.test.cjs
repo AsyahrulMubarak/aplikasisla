@@ -29,6 +29,7 @@ function harness(profiles = staff) {
     Deno: { env: { get: name => ({ SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test-only', SUPABASE_ANON_KEY: 'test-public' })[name] }, serve() {} },
     fetch: async (url, options) => {
       const u = new URL(url), table = u.pathname.split('/').pop();
+      if (table === 'sla_transfer_gaji') return Response.json([]);
       const eq = (rows, column) => u.searchParams.has(column) ? rows.filter(r => r[column] === u.searchParams.get(column).slice(3)) : rows;
       if (table === 'users') {
         const selected = (u.searchParams.get('select') || '*').split(',');
@@ -101,12 +102,17 @@ test('Missing intended roles, unknown employees and genuinely duplicate payroll 
   }
 });
 
-test('Management roles can save both branches; other roles and zero salary managers cannot write', async () => {
+test('Management with Semua can save both branches; limited managers stay in their branch', async () => {
   const { c, writes } = harness();
-  for (const manager of [actor, { ...actor, role: 'manager', access: 'Kendari' }, { ...actor, role: 'direktur', salary: 0 }]) {
+  for (const manager of [actor, { ...actor, role: 'manager' }, { ...actor, role: 'direktur', salary: 0 }]) {
     for (const name of ['Abu Abdillah', 'Alif', 'Ardan', 'Abu Naura']) assert.equal((await c.savePayroll({ ...body, namaPegawai: name }, manager)).status, 'sukses');
   }
+  const kendari = { ...actor, role: 'manager', access: 'Kendari' };
+  assert.equal((await c.savePayroll({ ...body, namaPegawai: 'Alif' }, kendari)).status, 'sukses');
   const count = writes.length;
+  for (const name of ['Abu Abdillah', 'Ardan', 'Abu Naura']) {
+    await assert.rejects(c.savePayroll({ ...body, namaPegawai: name }, kendari), /Cabang payroll/);
+  }
   for (const role of ['sales', 'teknisi', 'freelance', 'admin_raha']) await assert.rejects(c.savePayroll(body, { ...actor, role }), /Manajemen/);
   await assert.rejects(c.savePayroll(body, { ...actor, role: 'admin', branch: 'Raha', homeBranch: 'Raha' }), /Manajemen/);
   await assert.rejects(c.savePayroll(body, { ...actor, role: 'manager', salary: 0 }), /Manajemen/);

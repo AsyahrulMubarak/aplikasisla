@@ -1,3 +1,4 @@
+const { branchSource } = require('../maintenance/legacy/source.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,9 +7,6 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const frontendSource = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const backendRoot = [root, path.resolve(root, '..')].find(candidate =>
-  fs.existsSync(path.join(candidate, 'code.js')) && fs.existsSync(path.join(candidate, 'coderaha.js.txt'))
-) || null;
 
 function extractFunction(source, functionName) {
   const patterns = [`async function ${functionName}`, `function ${functionName}`];
@@ -262,8 +260,8 @@ function backendHarness(source, rows) {
 }
 
 for (const backendName of ['code.js', 'coderaha.js.txt']) {
-  test(`${backendName}: pencocokan backend memerlukan nama, WA, dan status aktif`, { skip: !backendRoot }, () => {
-    const source = fs.readFileSync(path.join(backendRoot, backendName), 'utf8');
+  test(`${backendName}: pencocokan backend memerlukan nama, WA, dan status aktif`, () => {
+    const source = branchSource(backendName);
     const rows = [
       ['ID Prospek', 'Nama Calon Customer', 'No WA', 'Status Prospek'],
       ['PRP-101', 'Siti Aminah', '081234567891', 'Tahap Penawaran'],
@@ -284,10 +282,8 @@ for (const backendName of ['code.js', 'coderaha.js.txt']) {
 }
 
 test('seluruh JavaScript yang diubah tetap valid secara sintaks', () => {
-  if (backendRoot) {
-    for (const backendName of ['code.js', 'coderaha.js.txt']) {
-      assert.doesNotThrow(() => new vm.Script(fs.readFileSync(path.join(backendRoot, backendName), 'utf8'), { filename: backendName }));
-    }
+  for (const backendName of ['code.js', 'coderaha.js.txt']) {
+    assert.doesNotThrow(() => new vm.Script(branchSource(backendName), { filename: backendName }));
   }
   const inlineScripts = [...frontendSource.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]);
   assert.ok(inlineScripts.length > 0);

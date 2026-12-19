@@ -1,6 +1,6 @@
 const {test,before,after}=require('node:test'),assert=require('node:assert/strict');
-const {performanceFixture}=require('../maintenance/performance-credit-test-fixture.cjs');let f;
-before(async()=>{f=await performanceFixture();});after(async()=>f?.db.close());
+const {performanceFixture,earlyApprovalMigration}=require('../maintenance/performance-credit-test-fixture.cjs');let f;
+before(async()=>{f=await performanceFixture();await f.db.exec(earlyApprovalMigration);});after(async()=>f?.db.close());
 test('read scoped reports; employees cannot approve, see other staff, or forge branch',async()=>{
  await f.clock('2026-11-21T10:00:00+08:00');await f.seed();
  const own=await f.context('tech');assert.equal(own.canApprove,false);assert.equal(own.closed,false);assert.equal(own.attendance,null);
@@ -8,13 +8,22 @@ test('read scoped reports; employees cannot approve, see other staff, or forge b
  await assert.rejects(f.approve({},'tech','2026-11','tech'),/Pengesahan memerlukan/);
  const {calculate}=await import('../supabase/functions/sla-performance-credit/engine.mjs');const r=calculate((await f.raw()).data);assert.equal(r.achieved,24);assert.equal(r.pass,true);
 });
-test('official start November; no approval before day 8 and stale revisions cannot overwrite',async()=>{
- await f.clock('2026-12-07T23:59:59+08:00');await assert.rejects(f.approve(),/masa koreksi/);
- await f.clock('2026-12-08T00:00:00+08:00');await f.approve();await assert.rejects(f.approve(),/sudah berubah/);
+test('technician approval starts when the month ends in WITA; salary still waits for correction',async()=>{
+ await f.clock('2026-11-30T23:59:59+08:00');
+ assert.equal((await f.context()).approvalOpen,false);
+ await assert.rejects(f.approve(),/setelah bulan penilaian berakhir/);
+ await f.clock('2026-12-01T00:00:00+08:00');
+ const context=await f.context();assert.equal(context.approvalOpen,true);assert.equal(context.closed,false);
+ assert.equal((await f.context('admin','tech','2026-12')).approvalOpen,false);
+ await f.approve();await assert.rejects(f.approve(),/sudah berubah/);
  await assert.rejects(f.approve({},'tech','2026-10'),/November/);
  assert.equal((await f.db.query("select count(*)::int n from sla_gaji_kredit where sumber='performa'")).rows[0].n,1);
+ await f.db.query('select sla_evaluasi_kenaikan_gaji()');
+ assert.equal((await f.db.query("select count(*)::int n from sla_gaji_kredit where periode='2026-11' and kenaikan_id is not null")).rows[0].n,0);
+ assert.equal((await f.db.query("select count(*)::int n from sla_gaji_disiplin_bulan where periode='2026-11'")).rows[0].n,0);
  assert.equal((await f.db.query("select gaji_pokok from users where username='tech'")).rows[0].gaji_pokok,'2000000');
  assert.equal((await f.db.query('select count(*)::int n from sla_notif_kenaikan_gaji')).rows[0].n,0);
+ await f.clock('2026-12-08T00:00:00+08:00');
 });
 test('source revisions matter, new unrelated months and bonus values do not change old snapshots',async()=>{
  const before=await f.raw();await f.seed('2026-12');assert.equal((await f.raw()).hash,before.hash);

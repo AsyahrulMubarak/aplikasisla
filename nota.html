@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="referrer" content="no-referrer">
+    <title>Nota Alfacom</title>
+    <style>
+        body { margin: 0; min-height: 100vh; min-height: 100dvh; padding: 20px; box-sizing: border-box; display: grid; place-items: center; background: #eff6fc; color: #132b46; font: 16px/1.5 system-ui, sans-serif; }
+        main { box-sizing: border-box; width: min(100%, 400px); padding: 26px; background: #fff; border: 1px solid #d0deeb; border-radius: 16px; }
+        h1 { margin: 0 0 16px; font-size: 24px; }
+        button { width: 100%; min-height: 44px; border: 0; border-radius: 8px; background: #1b55c6; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+        button:focus-visible { outline: 2px solid #103373; outline-offset: 3px; }
+        button:disabled { opacity: .72; cursor: wait; }
+        #note-actions:not([hidden]) { display: grid; gap: 10px; }
+        #download-note { border: 1px solid #1b55c6; background: #fff; color: #1b55c6; }
+        #note-status { margin: 12px 0 0; font-size: 14px; }
+        #note-status:empty { margin: 0; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Nota Alfacom</h1>
+        <div id="note-actions" hidden>
+            <button id="open-note" type="button">Lihat Nota</button>
+            <button id="download-note" type="button">Download Nota</button>
+        </div>
+        <p id="note-status" role="status"></p>
+        <noscript>Aktifkan JavaScript untuk membuka nota.</noscript>
+    </main>
+    <script>
+        const endpoint = 'https://oozkqjgllubhjctnkxwl.supabase.co/functions/v1/sla-operations';
+        const token = location.hash.slice(1);
+        const actions = document.getElementById('note-actions');
+        const openButton = document.getElementById('open-note');
+        const downloadButton = document.getElementById('download-note');
+        const status = document.getElementById('note-status');
+        const unavailable = 'Tautan nota tidak tersedia. Hubungi admin Alfacom.';
+
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token)) {
+            actions.hidden = false;
+        } else {
+            status.textContent = unavailable;
+        }
+
+        async function accessNote(download) {
+            openButton.disabled = true;
+            downloadButton.disabled = true;
+            status.textContent = download ? 'Menyiapkan unduhan nota…' : 'Membuka nota…';
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'openInvoiceDocument', token, download }),
+                    credentials: 'omit',
+                    cache: 'no-store',
+                    signal: AbortSignal.timeout(25000)
+                });
+                if (response.status === 404) {
+                    status.textContent = unavailable;
+                    actions.hidden = true;
+                    return;
+                }
+                if (!response.ok) throw new Error('Gagal membuka nota.');
+                const { url } = await response.json();
+                const signed = new URL(url);
+                if (signed.origin !== new URL(endpoint).origin || !signed.pathname.startsWith('/storage/v1/object/sign/sla-invoice-private/')) {
+                    throw new Error('Tautan nota tidak valid.');
+                }
+                if (download && !signed.searchParams.has('download')) {
+                    const extension = signed.pathname.match(/\.(pdf|jpg|png)$/)?.[1];
+                    if (!extension) throw new Error('Format nota tidak valid.');
+                    signed.searchParams.set('download', `Nota-Alfacom.${extension}`);
+                }
+                location.assign(signed.href);
+                if (download) status.textContent = 'Unduhan dimulai.';
+            } catch {
+                status.textContent = download
+                    ? 'Nota belum dapat diunduh. Silakan coba kembali.'
+                    : 'Nota belum dapat dibuka. Silakan coba kembali.';
+            } finally {
+                openButton.disabled = false;
+                downloadButton.disabled = false;
+            }
+        }
+
+        openButton.addEventListener('click', () => accessNote(false));
+        downloadButton.addEventListener('click', () => accessNote(true));
+        window.addEventListener('hashchange', () => location.reload());
+    </script>
+</body>
+</html>

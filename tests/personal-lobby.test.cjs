@@ -20,11 +20,11 @@ const functions = [
   'roleAdalahManajemen_', 'penggunaSalesLintasCabang_', 'penggunaBolehMengaksesCabang',
   'penggunaBergajiDiizinkanModul_', 'penggunaBolehMengaksesAbsensi_', 'penggunaBolehMengaksesSlipGaji_',
   'penggunaBolehMengaksesKpi_', 'penggunaAdminKendariKlaim_', 'cabangKlaimSalesDiizinkan_', 'penggunaBolehKelolaKlaimSales_', 'penggunaBolehTabSLA_',
-  'penggunaBolehMenuLobby_', 'dataSesuaiCabangAktif_', 'parseSafeDate', 'daftarTeknisiUnikTiket_',
+  'penggunaBolehMenuLobby_', 'bukaKreditPegawai', 'dataSesuaiCabangAktif_', 'parseSafeDate', 'daftarTeknisiUnikTiket_',
   'pembagianPoinTeknisi_', 'poinHangusKarenaSLA_', 'statusPoinSudahCair_', 'normalisasiNoTransaksiNota_',
   'tanggalNotaDariNomorTransaksi_', 'rekapStatusNotaIpos_', 'renderDashboard',
   'petakanTiketSupabase_', 'petakanGaransiSupabase_', 'petakanPenjualanSupabase_', 'petakanProspekSupabase_',
-  'kolomGaransiPengguna_', 'hentikanRingkasanLobby_', 'aturTataLetakLobby_', 'muatRingkasanLobby_', 'amanTeks_', 'buatHtmlPerformaAdmin_',
+  'kolomGaransiPengguna_', 'hentikanRingkasanLobby_', 'aturTataLetakLobby_', 'muatRingkasanLobby_', 'ambilRingkasanTiketSelesaiCabang_', 'amanTeks_', 'buatHtmlPerformaAdmin_',
   'ambilProfilTeknisiRingkasanLobby_', 'kunciNamaPekerjaanTeknisi_', 'rekapPekerjaanTeknisi_', 'namaTeknisiPenggantian_', 'tanggalCatatanPenggantian_', 'riwayatPenggantianTeknisi_', 'rekapPenggantianTeknisi_', 'buatHtmlDiagramPekerjaanTeknisi_', 'buatHtmlDiagramPerbandinganTeknisi_',
   'poinGradePribadiDashboard_', 'buatHtmlKartuTeknisi_', 'buatHtmlKartuSales_'
 ];
@@ -38,6 +38,7 @@ function harness(activeUser = user()) {
     constructor(...args) { super(...(args.length ? args : ['2026-10-01T12:00:00+08:00'])); }
   }
   const c = vm.createContext({ Date: FixedDate, AbortController, console, muatStatusPegawaiLobby_: async () => {},
+    callSupabase: async endpoint => { assert.equal(endpoint, 'rpc/sla_workspace_completed_ticket_totals'); return {}; },
     API_URL_CABANG: { Kendari: 'test', Raha: 'test' }, penggunaAktif: activeUser, cabangAktif: 'Raha',
     globalUsers: [activeUser], globalTickets: [], globalGaransi: [], globalPenjualan: [], globalProspek: [],
     document: { getElementById: node }, hitungDurasiJamKerjaMs: () => 0,
@@ -81,12 +82,32 @@ test('Visible menu permissions enforce salary, branch and each role without wide
     assert.equal(c.penggunaBolehMenuLobby_('klaim-sales', user(role, 2000000, 'Semua')), false, role);
   }
 });
-test('Lobby lists existing modules and keeps the posting menu visible but locked until role evaluation', () => {
+test('Only admins with Kendari access can open the employee credit calculation menu', () => {
+  const { c } = harness();
+  const navigations = [];
+  c.window = { location: { assign: url => navigations.push(url) } };
+  c.showToast = () => {};
+  for (const role of ['admin', 'admin_raha', 'manager', 'direktur', 'teknisi', 'sales', 'logistik']) {
+    for (const branch of ['Kendari', 'Semua', 'Raha', '']) {
+      c.penggunaAktif = user(role, 2000000, branch);
+      const allowed = role === 'admin' && ['Kendari', 'Semua'].includes(branch);
+      assert.equal(c.penggunaBolehMenuLobby_('kredit-pegawai'), allowed, `${role}/${branch}`);
+      const before = navigations.length;
+      c.bukaKreditPegawai();
+      assert.equal(navigations.length - before, Number(allowed), `${role}/${branch}`);
+    }
+  }
+  c.penggunaAktif = { ...user('admin', 2000000, 'Kendari'), SessionToken: '' };
+  c.bukaKreditPegawai();
+  assert.deepEqual(navigations, Array(2).fill('performa.html?mode=kelola-kredit'));
+});
+test('Lobby lists existing modules and locks restricted menus until role evaluation', () => {
   const menuStart = html.indexOf('id="lobby-menu-title"');
   const menu = html.slice(menuStart, html.indexOf('</section>', menuStart));
   assert.deepEqual([...menu.matchAll(/data-lobby-menu="([^"]+)"/g)].map(m => m[1]),
-    ['kpi', 'absen', 'gaji', 'sla-kendari', 'sla-raha', 'klaim-sales', 'bukti-postingan']);
+    ['kpi', 'absen', 'gaji', 'sla-kendari', 'sla-raha', 'klaim-sales', 'bukti-postingan', 'kredit-pegawai']);
   assert.match(menu, /id="btn-lobby-bukti-postingan"[^>]*is-locked[^>]*disabled/);
+  assert.match(menu, /id="btn-lobby-kredit-pegawai"[^>]*is-locked[^>]*disabled/);
   const posting=menu.match(/<button[^>]*id="btn-lobby-bukti-postingan"[^]*?<\/button>/)[0];assert(!posting.includes('display:none'));assert.match(posting,/lobby-lock-indicator/);
 });
 function enableRendering(c) {
@@ -144,6 +165,21 @@ test('Sales target remains personal when opening an authorized branch other than
   assert.equal(await c.muatRingkasanLobby_(), true);
   assert.equal(shown.statsSales['Sales A'].target, 50000000);
   assert.equal(c.globalUsers[0], sales);
+});
+test('Technicians keep their primary performance and become eligible for their own Sales target', async () => {
+  const technician = { ...user(), PeranGanda: true, PeranUtama: 'teknisi', 'Target Sales (Rp)': 40000000 };
+  const { c, node } = harness(technician);
+  const rekap = c.renderDashboard({ hitungSaja: true, bulan: '09', tahun: '2026' });
+  assert.equal(rekap.statsTeknisi.Wawan.performa_periode, '2026-09');
+  assert.equal(rekap.statsSales.Wawan.target, 40000000);
+  c.penggunaAktif = { ...technician, Role: 'sales' };
+  c.ambilTabelRingkasanLobby_ = async () => [];
+  c.callSupabase = async () => [{ target_sales_rp: 50000000 }];
+  node('lobby-cabang').value = 'Kendari';
+  let shown;
+  c.tampilkanRingkasanLobby_ = summary => { shown = summary; };
+  assert.equal(await c.muatRingkasanLobby_(), true);
+  assert.equal(shown.statsSales.Wawan.target, 50000000);
 });
 test('Personal points share team work and exclude unpaid, other branches, failed SLA and next-month payment', () => {
   const { c, node } = harness();

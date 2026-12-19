@@ -22,6 +22,7 @@ function harness(mode='ok',now='2026-10-05T12:00:00+08:00') {
     Deno:{env:{get:k=>({SUPABASE_URL:'https://pdf.test',SUPABASE_SERVICE_ROLE_KEY:'secret-test',SUPABASE_ANON_KEY:'public-test'})[k]},serve:fn=>{handler=fn;}},
     fetch:async(url,options={})=>{
       const u=new URL(url); calls.push({url,...options});
+      if(u.pathname==='/rest/v1/sla_transfer_gaji') return Response.json([]);
       if(u.pathname==='/rest/v1/users') return Response.json(profiles);
       if(u.pathname==='/rest/v1/sla_bukti_payroll') return Response.json([...records.values()].filter(r=>
         ['username','periode','jenis','id'].every(k=>!u.searchParams.has(k)||u.searchParams.get(k)==='eq.'+r[k])));
@@ -86,6 +87,8 @@ test('Own viewing/download enforce verified employee, branch and record; private
   await assert.rejects(h.c.dispatch({action:'getBuktiPayroll',...context,namaPegawai:'Worker R',usernameTarget:'worker-r'},worker),/pribadi/);
   await assert.rejects(h.c.dispatch({action:'bukaBuktiPayroll',...context,usernameTarget:'worker-r',jenis:'fee_marketing',id:saved.data.id},worker),/tidak cocok/);
   await assert.rejects(h.c.dispatch({action:'getBuktiPayroll',...context},{...worker,branch:'Raha'}),/Cabang/);
+  await assert.rejects(h.c.dispatch({action:'getBuktiPayroll',...context},{...worker,username:'different-account'}),/tidak cocok/);
+  await assert.rejects(h.c.dispatch({action:'getBuktiPayroll',...context},{...manager,branch:'Raha',access:'Raha'}),/Cabang/);
   assert.equal(h.calls.filter(c=>c.url.includes('/object/sign/')).length,count);
 });
 test('Employee, month and evidence kind remain isolated and persist after reload',async()=>{

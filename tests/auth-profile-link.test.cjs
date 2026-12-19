@@ -1,3 +1,4 @@
+const { branchSource } = require('../maintenance/legacy/source.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -31,7 +32,7 @@ function extractFunction(source, name) {
 
 for (const backend of ['code.js', 'coderaha.js.txt']) {
   test(`${backend}: profil Bintang mendapat UID Auth dan hasilnya diverifikasi`, () => {
-    const source = fs.readFileSync(path.join(root, backend), 'utf8');
+    const source = branchSource(backend);
     const profile = { username: 'bintang', username_login: 'bintang', auth_id: null };
     const calls = [];
     const context = vm.createContext({

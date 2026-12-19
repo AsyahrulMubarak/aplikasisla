@@ -6,7 +6,7 @@
  const canManage=u=>penggunaAktif&&['admin','admin_raha'].includes(rolePengguna())&&u.Username!==penggunaAktif.Username&&(scope(penggunaAktif)==='semua'||scope(penggunaAktif)===scope(u))&&(rolePengguna()!=='admin_raha'||scope(u)==='raha');
  let checking=false,changing=false;
  window.periksaSesiAkunPegawai_=async function(){
-  if(!penggunaAktif?.SessionToken||checking)return;
+  if(!penggunaAktif?.SessionToken||penggunaAktif.PerluPilihPeran||checking)return;
   checking=true;
   try{
    const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/sla_assert_account_session',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+penggunaAktif.SessionToken,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(15000)});
@@ -27,11 +27,32 @@
    if(!u?.Username)return;const key=kunciProfilUserAman_(u.Username);if(!key)return;
    const pending=u['Sinkron Akses Akun']===true,status=pending?'Nonaktif · sinkronisasi tertunda':active(u)?'Aktif':'Nonaktif';
    const button=canManage(u)?`<button type="button" class="${active(u)?'btn-del':'btn-edit'}" data-account-key="${amanTeks_(key)}">${pending?'Coba sinkron ulang':active(u)?'Nonaktifkan':'Aktifkan kembali'}</button>`:'';
+   // Admin Raha retains the existing shortcut for Sales in Raha. Admin Kendari uses Edit.
+   const workRole=scope(penggunaAktif)==='raha'&&canManage(u)&&rolePengguna(u)==='sales'&&(u.PeranGanda||active(u))
+    ?`<button type="button" class="btn-edit" data-work-role-key="${amanTeks_(key)}">${u.PeranGanda?'Lepas peran Teknisi':'Tambahkan peran Teknisi'}</button>`:'';
    const edit=rolePengguna()==='admin'&&scope(penggunaAktif)!=='raha'||u.Username===penggunaAktif?.Username?`<button class="btn-edit" onclick="aktifkanEditUser('${key}')">Edit</button>`:'';
-   tambahkanHtmlAman_(body,`<tr><td><strong>${amanTeks_(u.Username)}</strong></td><td>${amanTeks_(u['Nama Asli'])}</td><td>${amanTeks_(u['No WA']||'-')}</td><td>${amanTeks_(u.Role)}</td><td>${amanTeks_(status)}</td><td><div class="btn-grid" style="margin:0">${edit}${button}</div></td></tr>`);
+   const roles=u.PeranGanda?(rolePengguna(u)==='teknisi'?'Teknisi / Sales':'Sales / Teknisi'):u.Role;
+   tambahkanHtmlAman_(body,`<tr><td><strong>${amanTeks_(u.Username)}</strong></td><td>${amanTeks_(u['Nama Asli'])}</td><td>${amanTeks_(u['No WA']||'-')}</td><td>${amanTeks_(roles)}</td><td>${amanTeks_(status)}</td><td><div class="btn-grid" style="margin:0">${edit}${button}${workRole}</div></td></tr>`);
   });
   body.querySelectorAll('[data-account-key]').forEach(b=>b.addEventListener('click',()=>ubahStatus(b.dataset.accountKey)));
+  body.querySelectorAll('[data-work-role-key]').forEach(b=>b.addEventListener('click',()=>ubahPeranKerja(b)));
  };
+ async function ubahPeranKerja(button){
+  const u=cariUserDariKunciProfil_(button.dataset.workRoleKey);
+  if(changing||!u||!canManage(u)||rolePengguna(u)!=='sales')return;
+  const enabled=!u.PeranGanda;
+  if(!await showConfirm(`${enabled?'Tambahkan':'Lepas'} peran Teknisi untuk ${u.Username}? Pegawai perlu login ulang.`))return;
+  if(changing)return;
+  changing=true;button.disabled=true;
+  try{
+   const result=await callSupabase('rpc/sla_set_work_roles','POST',{p_username:u.Username,p_enabled:enabled});
+   if(result!==enabled)throw new Error('Status peran kerja belum terkonfirmasi.');
+   u.PeranGanda=enabled;
+   renderDynamicInputs();
+   showToast(enabled?'Peran Teknisi ditambahkan.':'Peran Teknisi dilepas.','success');
+  }catch(e){showToast(e.message||'Peran kerja belum dapat disimpan.','error');}
+  finally{changing=false;renderTabelUser();}
+ }
  async function ubahStatus(key){
   if(changing)return;const u=cariUserDariKunciProfil_(key);if(!u||!canManage(u))return;
   const pending=u['Sinkron Akses Akun']===true,next=pending?u['Permintaan Akun Aktif']===true:!active(u);
@@ -53,4 +74,3 @@
  window.addEventListener('focus',()=>{if(penggunaAktif)periksaSesiAkunPegawai_().catch(()=>{});});
  document.addEventListener('visibilitychange',()=>{if(penggunaAktif&&document.visibilityState==='visible')periksaSesiAkunPegawai_().catch(()=>{});});
 })();
-

@@ -9,7 +9,7 @@ const slipHtml = fs.readFileSync(path.resolve(__dirname, '../slipgaji.html'), 'u
 const backendCandidates = [
   path.resolve(__dirname, '../codeabsensi.txt'),
   path.resolve(__dirname, '../../codeabsensi.txt'),
-  path.resolve(__dirname, '../maintenance/attendance-out-of-town-quota.gs')
+  path.resolve(__dirname, '../maintenance/legacy/attendance.gs')
 ];
 const backendPath = backendCandidates.find(candidate => fs.existsSync(candidate));
 assert.ok(backendPath, 'Attendance backend source codeabsensi.txt is required for this regression test');
@@ -79,6 +79,15 @@ test('payroll marks outside-city dates as free attendance corrections', () => {
   }
 });
 
+test('outside-city dates are saved automatically and an interrupted save keeps a local draft', () => {
+  assert.match(slipHtml, /\['input-fee', 'input-kasbon', 'input-luar-kota', 'input-libur-tambahan'\]\.includes\(target\.id\)/);
+  assert.match(slipHtml, /simpanDrafTanggalPayrollAktif_\(target\.id\)/);
+  assert.match(slipHtml, /sessionStorage\.setItem\(kunciDrafTanggalPayroll_/);
+  assert.match(slipHtml, /ambilDrafTanggalPayroll_\(id, periode, namaPegawai, nilaiServer\)/);
+  assert.match(slipHtml, /hapusDrafTanggalPayroll_\('input-luar-kota', periode, namaPegawai\)/);
+  assert.match(slipHtml, /Komponen payroll tersimpan otomatis/);
+});
+
 test('outside-city date storage is normalized, employee-scoped, and current-month only', () => {
   const { context, properties } = backendHarness();
   assert.equal(context.simpanPengecualianKoreksiLuarKota_('2026-09', [
@@ -107,15 +116,6 @@ test('manual corrections on outside-city dates do not consume the normal seven-u
 
   const records = [row(12), row(15), row(1), row(2), row(3), row(4), row(5), row(6), row(7)];
   assert.equal(records.filter(record => context.koreksiMengurangiKuota_(record, '2026-09', outsideDays)).length, 7);
-});
-
-test('outside-city dates are saved automatically and an interrupted save keeps a local draft', () => {
-  assert.match(slipHtml, /target\.id === 'input-luar-kota'.*simpanDrafTanggalPayrollAktif_\(target\.id\)/s);
-  assert.match(slipHtml, /target\.id !== 'input-luar-kota'.*simpanVariabelPayroll\(\{ otomatis: true \}\)/s);
-  assert.match(slipHtml, /localStorage\.setItem\(kunciDrafTanggalPayroll_/);
-  assert.match(slipHtml, /ambilDrafTanggalPayroll_\('input-luar-kota', periode, namaPegawai, nilaiServerLuarKota\)/);
-  assert.match(slipHtml, /hapusDrafTanggalPayroll_\('input-luar-kota', periode, namaPegawai\)/);
-  assert.match(slipHtml, /Tanggal Luar Kota dan Libur Tambahan tersimpan otomatis/);
 });
 
 test('free outside-city corrections are white while quota corrections remain pink', () => {
@@ -150,7 +150,7 @@ test('free outside-city corrections are white while quota corrections remain pin
   const result = context.kalkulasiGajiPegawai(employee, '2026-09', 26);
   const normalRow = result.barisHTML.split('<tr ').find(row => row.includes('03/09/2026'));
   const freeRow = result.barisHTML.split('<tr ').find(row => row.includes('21/09/2026'));
-  assert.match(normalRow, /background:#fbcfe8; color:#be185d;[^>]*>17:00:00/);
-  assert.match(freeRow, /background-color:#ffffff; color:#0f172a;[^>]*>17:00:00/);
-  assert.doesNotMatch(freeRow, /background:#fbcfe8/);
+  assert.match(normalRow, /background:\s*var\(--attendance-correction-bg,\s*#fbcfe8\); color:\s*var\(--attendance-correction-text,\s*#9d174d\);[^>]*>17:00:00/);
+  assert.match(freeRow, /background-color:\s*var\(--theme-surface,\s*#ffffff\); color:\s*var\(--theme-text,\s*#0f172a\);[^>]*>17:00:00/);
+  assert.doesNotMatch(freeRow, /--attendance-correction-bg/);
 });

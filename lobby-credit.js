@@ -1,23 +1,53 @@
 (()=>{'use strict';
  const $=id=>document.getElementById(id),panel=$('lobby-credit-panel'),list=$('lobby-credit-list'),status=$('lobby-credit-status');
  if(!panel||!list||!status)return;
+ const monthFilter=$('lobby-credit-month'),yearFilter=$('lobby-credit-year'),periodLabel=$('lobby-credit-period');
  const autoRefreshMs=5*60*1000;
- let activeKey='',pending=null,controller=null,refreshTimer=null,lastRequestAt=null,revision=0;
+ const firstPeriod='2026-10',timeZone='Asia/Makassar';
+ let activeKey='',selectedPeriod='',displayedPeriod='',optionsPeriod='',pending=null,controller=null,refreshTimer=null,lastRequestAt=null,revision=0;
  const element=(tag,className,text)=>{const n=document.createElement(tag);if(className)n.className=className;if(text!==undefined)n.textContent=text;return n;};
  const identity=()=>typeof penggunaAktif!=='undefined'&&penggunaAktif?String(penggunaAktif.Username)+'|'+String(penggunaAktif.Hak_Akses_Cabang)+'|'+String(penggunaAktif.Role):'';
  const visible=()=>identity()&&$('main-lobby-wrapper')?.getAttribute('aria-hidden')==='false'&&$('main-lobby-wrapper').style.display!=='none';
  const number=n=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(Number(n)||0);
  const money=n=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(Number(n)||0);
- function clear(){revision++;controller?.abort();clearTimeout(refreshTimer);refreshTimer=null;pending=null;activeKey='';lastRequestAt=null;list.replaceChildren();status.textContent='';panel.hidden=true;}
+ const currentPeriod=()=>new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',timeZone}).format(new Date()).slice(0,7);
+ const formatPeriod=(period,options)=>new Date(period+'-01T12:00:00+08:00').toLocaleDateString('id-ID',{timeZone,...options});
+ const monthName=period=>formatPeriod(period,{month:'long',year:'numeric'});
+ function syncFilters(period){
+  const current=currentPeriod(),year=period.slice(0,4),currentYear=current.slice(0,4),firstYear=firstPeriod.slice(0,4);
+  const optionsKey=year+'|'+current;
+  if(optionsKey!==optionsPeriod){
+   const years=[],months=[];
+   for(let y=Number(currentYear);y>=Number(firstYear);y--)years.push(newOption(String(y),String(y)));
+   for(let m=1;m<=12;m++){
+    const value=String(m).padStart(2,'0'),optionPeriod=year+'-'+value;
+    if(optionPeriod>=firstPeriod&&optionPeriod<=current)months.push(newOption(value,formatPeriod(optionPeriod,{month:'long'})));
+   }
+   yearFilter?.replaceChildren(...years);monthFilter?.replaceChildren(...months);
+   optionsPeriod=optionsKey;
+  }
+  if(yearFilter)yearFilter.value=year;
+  if(monthFilter)monthFilter.value=period.slice(5);
+ }
+ function newOption(value,label){const option=element('option','',label);option.value=value;return option;}
+ function changePeriod(){
+  const current=currentPeriod(),value=yearFilter.value+'-'+monthFilter.value;
+  const period=value<firstPeriod?firstPeriod:value>current?current:value;
+  selectedPeriod=period===current?'':period;
+  void refresh(true);
+ }
+ function clear(){revision++;controller?.abort();clearTimeout(refreshTimer);refreshTimer=null;pending=null;activeKey='';selectedPeriod='';displayedPeriod='';lastRequestAt=null;list.replaceChildren();status.textContent='';panel.setAttribute('aria-busy','false');panel.hidden=true;}
  function scheduleRefresh(delay){
   clearTimeout(refreshTimer);
   refreshTimer=setTimeout(()=>{refreshTimer=null;return refresh();},delay);
  }
  function render(data){
-  list.replaceChildren();panel.hidden=!data.rows.length;
-  const month=new Date(data.period+'-01T12:00:00+08:00').toLocaleDateString('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Makassar'});
-  $('lobby-credit-period').textContent=month+' · Penilaian sementara';
-  status.textContent=data.period<'2026-11'?'Kredit kehadiran dan pencapaian mulai November 2026. Data Oktober ditampilkan sebagai ringkasan; tidak menghasilkan kredit.':'Kehadiran sampai hari berjalan; alpa hari ini belum difinalkan. Kredit bulanan disahkan setelah masa koreksi.';
+  list.replaceChildren();panel.hidden=!data.rows.length&&!selectedPeriod;
+  displayedPeriod=data.period;
+  syncFilters(data.period);
+  const isCurrent=data.period===currentPeriod();
+  periodLabel.textContent=monthName(data.period)+(isCurrent?' · Penilaian sementara':' · Ringkasan bulanan');
+  status.textContent=!data.rows.length?'Belum ada penilaian untuk periode ini.':data.period<'2026-11'?'Kredit kehadiran dan pencapaian mulai November 2026. Data Oktober ditampilkan sebagai ringkasan; tidak menghasilkan kredit.':isCurrent?'Kehadiran sampai hari berjalan. Alpa hari ini belum difinalkan.':'Buka Lihat penilaian untuk memeriksa status pengesahan kredit bulanan.';
   for(const row of data.rows){
    const card=element('article','credit-person'),header=element('div','credit-person-head'),who=element('div');
    who.append(element('h4','',row.name),element('span','credit-meta',row.branch+' · '+(row.role==='sales'?'Sales':'Teknisi')));
@@ -25,16 +55,18 @@
    header.append(who,report);card.append(header);
    const a=row.attendance,attendance=element('section','credit-attendance'),stats=element('div','credit-attendance-stats');
    attendance.append(element('strong','credit-label','Kehadiran'));
-   for(const [label,value,limit] of [['Telat pagi',a.late,a.lateLimit],['Alpa',a.absent,a.absentLimit]]){
+   const combined=a.leave==null?null:a.late+a.leave;
+   for(const [label,value,limit] of [['Telat pagi',a.late],['Izin penuh',a.leave],['Telat pagi + izin penuh',combined,a.lateLimit],['Alpa',a.absent,a.absentLimit]]){
     const item=element('div',value>limit?'credit-stat is-over':'credit-stat');
-    item.append(element('span','',label),element('strong','',number(value)+' / '+number(limit)));
+    const display=value==null?'—':number(value);
+    item.append(element('span','',label),element('strong','',limit==null?display:display+' / '+number(limit)));
     stats.append(item);
    }
    const attendanceStart=(a.startPeriod||row.programStart||'')>'2026-11'?(a.startPeriod||row.programStart):'2026-11';
    const attendanceStarted=data.period>=attendanceStart;
    const attendanceStartLabel=new Date(attendanceStart+'-01T12:00:00+08:00').toLocaleDateString('id-ID',{month:'long',year:'numeric',timeZone:'Asia/Makassar'});
-   const attendanceLabel=!attendanceStarted?'Kredit kehadiran mulai '+attendanceStartLabel:row.programFinished?'Program kredit gaji selesai':!a.eligible?'Belum terdaftar dalam program kredit':a.potentialCredit?'Memenuhi sementara · potensi 1 kredit':'Batas terlampaui · 0 kredit';
-   attendance.append(stats,element('p','credit-state'+(attendanceStarted&&a.eligible&&!a.potentialCredit?' is-over':''),attendanceLabel));card.append(attendance);
+   const attendanceLabel=a.finalized?(a.potentialCredit?'Sudah difinalkan · 1 kredit':'Sudah difinalkan · Tidak mendapat kredit'):!attendanceStarted?'Kredit kehadiran mulai '+attendanceStartLabel:row.programFinished?'Program kredit gaji selesai':!a.eligible?'Belum terdaftar dalam program kredit':a.potentialCredit?'Memenuhi sementara · potensi 1 kredit':'Batas terlampaui · 0 kredit';
+   attendance.append(stats,element('p','credit-state'+((a.finalized||attendanceStarted&&a.eligible)&&!a.potentialCredit?' is-over':''),attendanceLabel));card.append(attendance);
    const p=row.achievement,achievement=element('section','credit-achievement'),top=element('div','credit-progress-head');
    const composite=!p.sales&&p.unit==='skor';
    top.append(element('strong','credit-label',composite?'Poin pencapaian':'Pencapaian'),element('span','credit-percent',composite?(p.score===null?'—':number(p.score)+' / 100'):number(p.percent)+'%'));achievement.append(top);
@@ -72,20 +104,26 @@
   const remaining=lastRequestAt===null?0:autoRefreshMs-(Date.now()-lastRequestAt);
   if(!force&&remaining>0){scheduleRefresh(remaining);return;}
   if(pending){revision++;controller?.abort();pending=null;}
+  const filterPeriod=selectedPeriod,period=filterPeriod||currentPeriod();
+  syncFilters(period);
+  if(displayedPeriod!==period){list.replaceChildren();periodLabel.textContent=monthName(period);displayedPeriod='';}
   lastRequestAt=Date.now();
   scheduleRefresh(autoRefreshMs);
   const version=++revision;controller=new AbortController();const currentController=controller,timeout=setTimeout(()=>currentController.abort(),35000);
-  panel.hidden=false;panel.setAttribute('aria-busy','true');status.textContent='Memuat penilaian bulan berjalan…';
+  panel.hidden=false;panel.setAttribute('aria-busy','true');status.textContent='Memuat penilaian '+monthName(period)+'…';
   pending=(async()=>{try{
    const token=await pastikanTokenSupabaseAktif_();
-   const r=await fetch(SUPABASE_URL+'/functions/v1/sla-performance-credit',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'lobby'}),signal:currentController.signal});
+   const r=await fetch(SUPABASE_URL+'/functions/v1/sla-performance-credit',{method:'POST',headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'lobby',...(filterPeriod?{period:filterPeriod}:{})}),signal:currentController.signal});
    const data=await r.json();if(!r.ok||data.status!=='sukses')throw Error(data.pesan||'Penilaian belum dapat dimuat.');
    if(version!==revision||key!==identity()||!visible())return false;
+   if(filterPeriod&&data.period!==filterPeriod)throw Error('Penilaian untuk periode terpilih belum dapat dimuat.');
    render(data);return true;
   }catch(error){if(version===revision&&key===identity()){list.replaceChildren();status.textContent=currentController.signal.aborted?'Penilaian belum selesai dimuat. Pembaruan otomatis akan dicoba lagi.':error.message;}return false;}
   finally{clearTimeout(timeout);if(version===revision){pending=null;panel.setAttribute('aria-busy','false');}}})();
   return pending;
  }
+ monthFilter?.addEventListener('change',changePeriod);
+ yearFilter?.addEventListener('change',changePeriod);
  $('lobby-credit-refresh').addEventListener('click',()=>refresh(true));
  window.SLACreditLobby={refresh,clear,render};
  new MutationObserver(()=>{if(visible())void refresh();else clear();}).observe($('main-lobby-wrapper'),{attributes:true,attributeFilter:['style','aria-hidden']});

@@ -14,12 +14,13 @@ function fixture(){
  }
  return {source:{period:'2026-10',profile:{username:'tech',name:'Teknisi A',role:'teknisi'},tickets,warranties,episodes},input:{effectiveDays:26,targetReason:'Satu hari tugas nonteknis disetujui manajemen',decisions}};
 }
-test('agreed example: grade 21.6/27, response 90, work 80, first time 90, warranty 95, stable 80 = 83.5',()=>{
+test('agreed example: grade 21.6/27, response 90, work 80, first time 90, warranty 95, stable 80 = 82.25',()=>{
  const f=fixture(),r=calculate(f.source,f.input,at);
- assert.equal(POLICY.version,3);assert.equal(Object.values(POLICY.weights).reduce((a,b)=>a+b,0),1);
+ assert.equal(POLICY.version,4);assert.equal(Object.values(POLICY.weights).reduce((a,b)=>a+b,0),1);
  assert.equal(r.achieved,21.6);assert.equal(r.target,27);
  assert.deepEqual(r.values,{P:80,K:80,R:90,T:90,G:95,U:80});
- assert.deepEqual(r.contributions,{P:40,K:12,R:9,T:9,G:9.5,U:4});assert.equal(r.score,83.5);assert.equal(r.pass,true);
+ assert.deepEqual(r.contributions,{P:44,K:16,R:9,T:4.5,G:4.75,U:4});assert.equal(r.score,82.25);assert.equal(r.pass,true);
+ assert.deepEqual(r.quality.T,{cases:4,pending:0,fault:4,exempt:0});assert.deepEqual(r.quality.G,{cases:2,pending:0,fault:2,exempt:0});assert.equal(r.gradeBreakdown.D.points,21.6);assert.equal(r.gradeBreakdown.D.tickets,40);
 });
 test('raw grade survives late SLA and unpaid jobs; extra branch work and money cannot change achievement',()=>{
  const f=fixture(),before=calculate(f.source,f.input,at);
@@ -27,7 +28,7 @@ test('raw grade survives late SLA and unpaid jobs; extra branch work and money c
  f.source.tickets.push({id_tiket:'OTHER',teknisi:'Teknisi Lain',status:'Selesai',waktu_selesai:'2026-10-10T10:00:00+08:00'});
  assert.deepEqual(calculate(f.source,f.input,at),before);
  f.source.tickets.filter(t=>t.teknisi==='Teknisi A, Teknisi B').forEach(t=>t.tenggat_waktu='2026-10-04T08:00:00+08:00');
- const late=calculate(f.source,f.input,at);assert.equal(late.achieved,21.6);assert.equal(late.contributions.P,40);assert.equal(late.values.K,0);assert.equal(late.pass,false);
+ const late=calculate(f.source,f.input,at);assert.equal(late.achieved,21.6);assert.equal(late.contributions.P,44);assert.equal(late.values.K,0);assert.equal(late.pass,false);
 });
 test('future deadlines are in progress, answered or completed jobs count immediately, expired active jobs fail',()=>{
  const f=fixture();f.source.tickets=[{id_tiket:'ACTIVE',teknisi:'Teknisi A',status:'On Progress',waktu_penugasan:'2026-10-20T08:00:00+08:00',tenggat_waktu:'2026-10-25T12:00:00+08:00',tenggat_respon:'2026-10-24T12:00:00+08:00'}];f.source.episodes=[];f.source.warranties=[];
@@ -40,6 +41,10 @@ test('future deadlines are in progress, answered or completed jobs count immedia
 });
 test('quality review and sample coverage are mandatory; externally caused cases do not deduct',()=>{
  const f=fixture();let r=calculate(f.source,{},at);assert.equal(r.complete,false);assert.equal(r.pass,false);assert.match(r.reasons.join(' '),/belum ditinjau/);
+ assert.equal(r.quality.T.pending,4);assert.equal(r.quality.G.pending,2);assert.equal(r.quality.U.pending,8);
  for(const decision of Object.values(f.input.decisions))decision.outcome='exempt';r=calculate(f.source,f.input,at);assert.deepEqual([r.values.T,r.values.G,r.values.U],[100,100,100]);
  f.source.warranties=[];for(const key of Object.keys(f.input.decisions))if(key.startsWith('G:'))delete f.input.decisions[key];r=calculate(f.source,f.input,at);assert.equal(r.values.G,null);assert.equal(r.score,null);assert.equal(r.pass,false);
+});
+test('a completed job with no recorded response cannot become a final approved result',()=>{
+ const f=fixture();f.source.tickets[0].waktu_respon=null;const r=calculate(f.source,f.input,at);assert.equal(r.complete,false);assert.equal(r.pass,false);assert.match(r.reasons.join(' '),/TKT-1: tiket selesai belum memiliki waktu respons/);
 });

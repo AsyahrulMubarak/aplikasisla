@@ -13,7 +13,7 @@
     let targets = [], followups = [], scope = '', loadedAt = 0, loading = null, generation = 0, draft = null;
     let period = dateKey(new Date()).slice(0,7), selected = '';
     function employees() {
-        const users = (globalUsers || []).filter(u => u && rolePengguna(u) === 'sales' && u['Akun Aktif'] !== false && !u['Sinkron Akses Akun'] && dataSesuaiCabangAktif_(u));
+        const users = (globalUsers || []).filter(u => u && (rolePengguna(u) === 'sales' || u.PeranGanda) && u['Akun Aktif'] !== false && !u['Sinkron Akses Akun'] && dataSesuaiCabangAktif_(u));
         if (rolePengguna() === 'sales' && !users.some(u => u.Username === penggunaAktif.Username)) users.push(penggunaAktif);
         return users.filter(u => manager() || u.Username === penggunaAktif.Username).sort((a,b) => String(a['Nama Asli']).localeCompare(String(b['Nama Asli']),'id'));
     }

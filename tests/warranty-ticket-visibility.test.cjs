@@ -12,7 +12,7 @@ function extract(name) {
 }
 
 function harness(role, branch) {
-  const container = { innerHTML: '' };
+  const container = { innerHTML: '', dataset: {}, querySelectorAll: () => [] };
   const elements = {
     'ticket-container': container,
     'search-tiket': { value: '' },
@@ -25,6 +25,7 @@ function harness(role, branch) {
   const context = vm.createContext({
     document: { getElementById: id => elements[id] },
     currentTicketFilter: 'aktif',
+    cabangAktif: branch,
     penggunaAktif: { Role: role, 'Nama Asli': 'Teknisi A' },
     globalGaransi: [],
     globalTickets: ['Kendari', 'Raha'].flatMap(cabang => ['Teknisi A', 'Teknisi B'].map(teknisi => ({
@@ -42,11 +43,12 @@ function harness(role, branch) {
     hitungDurasiJamKerjaMs: () => 0,
     formatWaktu: value => String(value || '-'),
     tombolFollowUpTiket_: () => '',
+    bolehVerifikasiPelunasanTiket_: () => false,
     tambahkanHtmlAman_: (element, text) => { element.innerHTML += text; },
   });
   for (const name of ['parseSafeDate', 'idAman_', 'amanTeks_', 'statusPoinSudahCair_', 'normalisasiNoTransaksiNota_',
     'nomorTransaksiNotaGratis_', 'notaTiketSudahLunas_', 'statusNotaTiket_', 'statusTiketUntukFilter_',
-    'tiketCocokFilterTambahan_', 'renderTickets']) vm.runInContext(extract(name), context);
+    'tiketCocokFilterTambahan_', 'kepalaTeknisiKendariAktif_', 'renderTickets']) vm.runInContext(extract(name), context);
   return { context, elements, container };
 }
 

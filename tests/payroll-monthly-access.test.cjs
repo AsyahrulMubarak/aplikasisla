@@ -7,10 +7,7 @@ const { test } = require('node:test');
 const root = path.resolve(__dirname, '..');
 const lobbyHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const slipHtml = fs.readFileSync(path.join(root, 'slipgaji.html'), 'utf8');
-const backendPath = [path.join(root, 'code.js'), path.resolve(root, '../code.js')]
-  .find(candidate => fs.existsSync(candidate));
-assert.ok(backendPath, 'Kendari backend source code.js is required');
-const backend = fs.readFileSync(backendPath, 'utf8');
+const backend = fs.readFileSync(path.join(root, 'supabase/functions/sla-payroll-attendance/index.ts'), 'utf8');
 
 function extractFunction(source, name) {
   const match = source.match(new RegExp('^([ \\t]*)function ' + name + '\\([^]*?^\\1\\}', 'm'));
@@ -28,31 +25,29 @@ test('Kendari technicians can open only the personal read-only payroll view', ()
     },
     roleAdalahManajemenUtama_: role => ['admin', 'manager', 'direktur'].includes(role)
   });
-  vm.runInContext(extractFunction(lobbyHtml, 'penggunaBolehMengaksesSlipGaji_'), lobbyContext);
-  assert.equal(lobbyContext.penggunaBolehMengaksesSlipGaji_({ Role: 'teknisi', Hak_Akses_Cabang: 'Kendari' }), true);
-  assert.equal(lobbyContext.penggunaBolehMengaksesSlipGaji_({ Role: 'teknisi', Hak_Akses_Cabang: 'Raha' }), false);
-  assert.equal(lobbyContext.penggunaBolehMengaksesSlipGaji_({ Role: 'sales', Hak_Akses_Cabang: 'Kendari' }), false);
-
+  vm.runInContext(['penggunaBergajiDiizinkanModul_', 'penggunaBolehMengaksesSlipGaji_']
+    .map(name => extractFunction(lobbyHtml, name)).join('\n'), lobbyContext);
   const slipContext = vm.createContext({ penggunaAktif: null, String, Array });
-  vm.runInContext([
-    extractFunction(slipHtml, 'normalisasiCabangSesi'),
-    extractFunction(slipHtml, 'penggunaAdalahTeknisiKendariPayroll_'),
-    extractFunction(slipHtml, 'penggunaBolehMembukaSlipGaji_'),
-    extractFunction(slipHtml, 'penggunaBolehKelolaPayroll_')
-  ].join('\n'), slipContext);
-  slipContext.penggunaAktif = { Role: 'teknisi', Hak_Akses_Cabang: 'Kendari' };
-  assert.equal(slipContext.penggunaBolehMembukaSlipGaji_(), true);
-  assert.equal(slipContext.penggunaBolehKelolaPayroll_(), false);
-  slipContext.penggunaAktif = { Role: 'teknisi', Hak_Akses_Cabang: 'Raha' };
-  assert.equal(slipContext.penggunaBolehMembukaSlipGaji_(), false);
-
+  vm.runInContext(['normalisasiCabangSesi', 'penggunaAdalahPegawaiKendariPayroll_',
+    'penggunaBolehMembukaSlipGaji_', 'penggunaBolehKelolaPayroll_']
+    .map(name => extractFunction(slipHtml, name)).join('\n'), slipContext);
+  for (const [role, branch, salary, allowed] of [
+    ['teknisi', 'Kendari', 2600000, true], ['teknisi', 'Raha', 0, false],
+    ['sales', 'Kendari', 0, false], ['sales', 'Kendari', 2600000, true],
+    ['teknisi', 'Raha', 2600000, true]
+  ]) {
+    const employee = { Role: role, Hak_Akses_Cabang: branch, 'Nama Asli': 'Alif', 'Gaji Pokok': salary };
+    slipContext.penggunaAktif = employee;
+    assert.equal(lobbyContext.penggunaBolehMengaksesSlipGaji_(employee), allowed);
+    assert.equal(slipContext.penggunaBolehMembukaSlipGaji_(), allowed);
+    assert.equal(slipContext.penggunaBolehKelolaPayroll_(), false);
+  }
   assert.match(slipHtml, /input\.disabled = isLocked \|\| !bolehKelola/);
-  assert.match(slipHtml, /Komponen payroll hanya dapat diubah oleh Manajemen/);
+  assert.match(slipHtml, /Komponen payroll hanya dapat dilihat. Perubahan khusus Manajemen/);
   assert.match(slipHtml, /btn-simpan-variabel'\)\.style\.display = 'none'/);
-  assert.match(backend, /simpanVariabelPayroll:\s*manajemenUtama/);
 });
 
-test('backend scopes every technician payroll response to the authenticated employee', () => {
+test('backend scopes every technician payroll response to the authenticated employee', async () => {
   const users = [
     { username: 'alif', role: 'teknisi', nama_asli: 'Alif', gaji_pokok: 2600000, hak_akses_cabang: 'Kendari' },
     { username: 'rendi', role: 'teknisi', nama_asli: 'Rendi', gaji_pokok: 2600000, hak_akses_cabang: 'Kendari' }
@@ -61,47 +56,36 @@ test('backend scopes every technician payroll response to the authenticated empl
     { id_tiket: 'A-1', status: 'Selesai', status_pembayaran: 'Lunas', teknisi: 'Alif', bobot_poin: 1, cabang: 'Kendari' },
     { id_tiket: 'R-1', status: 'Selesai', status_pembayaran: 'Lunas', teknisi: 'Rendi', bobot_poin: 1, cabang: 'Kendari' }
   ];
-  const responses = [users, tickets, []].map(rows => ({
-    getResponseCode: () => 200,
-    getContentText: () => JSON.stringify(rows)
-  }));
   const payrollCalls = [];
   const context = vm.createContext({
-    String,
-    Array,
-    JSON,
-    parseInt,
-    encodeURIComponent,
-    SUPABASE_URL: 'https://example.test/',
-    SUPABASE_KEY: 'test-key',
-    cabangOperasional_: value => value || 'Kendari',
-    daftarNamaMemuat_: (value, name) => String(value || '').split(',').map(item => item.trim()).includes(name),
-    ambilVariabelPayrollBackend: (period, name) => {
-      payrollCalls.push([period, name]);
-      return [{ periode: period, namaPegawai: name, luarKota: '21, 22, 23' }];
-    },
-    UrlFetchApp: { fetchAll: () => responses },
-    ContentService: {
-      MimeType: { JSON: 'json' },
-      createTextOutput: text => ({ text, setMimeType() { return this; } })
+    console, Response, Request, URLSearchParams, AbortSignal, Date, Intl, crypto,
+    Deno: { env: { get: key => ({ SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'test-only', SUPABASE_ANON_KEY: 'test-public' })[key] }, serve() {} },
+    fetch: async url => {
+      const { pathname, searchParams } = new URL(url);
+      const table = pathname.split('/').at(-1);
+      if (table === 'users') return Response.json(users);
+      if (table === 'tiket') return Response.json(tickets.map(r => ({ ...r, tanggal_lunas: '2026-09-10' })));
+      if (table === 'payroll_bulanan') {
+        payrollCalls.push([searchParams.get('periode'), searchParams.get('nama_pegawai')]);
+        return Response.json(users.map(r => ({ nama_pegawai: r.nama_asli, periode: '2026-09', tanggal_libur_tambahan: '5, 12' })));
+      }
+      if (['sla_transfer_gaji', 'sla_ringkasan_gaji'].includes(table)) return Response.json([]);
+      throw Error('Unexpected request ' + table);
     }
   });
-  vm.runInContext(extractFunction(backend, 'prosesGetPayrollData_'), context);
-  const result = JSON.parse(context.prosesGetPayrollData_(
-    { periode: '2026-09', cabang: 'Kendari', user: { SessionToken: 'jwt' } },
-    { role: 'teknisi', username: 'alif', nama: 'Alif' }
-  ).text);
-
+  vm.runInContext(backend, context);
+  const actor = { username: 'alif', role: 'teknisi', authId: 'self', salary: 2600000,
+    name: 'Alif', branch: 'Kendari', homeBranch: 'Kendari' };
+  const body = { action: 'getPayrollData', periode: '2026-09', cabang: 'Kendari', namaPegawai: 'Rendi' };
+  const result = await context.dispatch(body, actor);
   assert.equal(result.status, 'sukses');
-  assert.deepEqual(result.users.map(user => user.Username), ['alif']);
-  assert.deepEqual(result.tickets.map(ticket => ticket['ID Tiket']), ['A-1']);
-  assert.deepEqual(payrollCalls, [['2026-09', 'Alif']]);
-
-  const denied = JSON.parse(context.prosesGetPayrollData_(
-    { periode: '2026-09', cabang: 'Kendari', user: { SessionToken: 'jwt' } },
-    { role: 'sales', username: 'juna', nama: 'Juna' }
-  ).text);
-  assert.equal(denied.status, 'gagal');
+  assert.deepEqual(Array.from(result.users, r => r.Username), ['alif']);
+  assert.deepEqual(Array.from(result.tickets, r => r['ID Tiket']), ['A-1']);
+  assert.deepEqual(payrollCalls, [['eq.2026-09', 'eq.Alif']]);
+  assert.deepEqual(Array.from(result.payroll, r => [r.namaPegawai, r.liburTambahan]), [['Alif', '5, 12']]);
+  await assert.rejects(context.dispatch(body, { ...actor, role: 'sales', salary: 0 }), /belum diizinkan/);
+  await assert.rejects(context.dispatch({ ...body, cabang: 'Raha' }, actor), /cabang kerja/);
+  await assert.rejects(context.dispatch({ ...body, action: 'simpanVariabelPayroll' }, actor), /Manajemen/);
 });
 
 test('outside-city dates are stored per month and return when an older month is selected', () => {
@@ -120,7 +104,7 @@ test('outside-city dates are stored per month and return when an older month is 
     ambilDrafTanggalPayroll_: () => null,
     penggunaBolehKelolaPayroll_: () => true,
     periodePayrollSaatIni_: () => '2026-09',
-    periodePayrollTerkunci_: period => period < '2026-09',
+    slipPayrollTerkunci_: period => period < '2026-09',
     setTimeout,
     String,
     parseFloat
@@ -156,10 +140,8 @@ test('outside-city dates are stored per month and return when an older month is 
   assert.match(slipHtml, /setTimeout\(\(\) => \{[\s\S]*simpanVariabelPayroll\(\{ otomatis: true \}\)[\s\S]*\}, 800\)/);
   assert.doesNotMatch(slipHtml, /LIBUR_NASIONAL_PAYROLL|isLiburNasional/);
   assert.match(slipHtml, /let isHariLibur = isAhad \|\| isLiburTambahan/);
-  assert.match(backend, /'Tanggal Libur Tambahan'/);
-  assert.match(backend, /liburTambahan: String\(data\[i\]\[colLiburTambahan\] \|\| ''\)/);
-  assert.match(backend, /sheet\.getRange\(barisTarget, colLiburTambahan \+ 1\)\.setValue\(liburTambahanBersih\)/);
-  assert.match(backend, /data\.diubahOleh, data\.liburTambahan\)/);
+  assert.match(backend, /liburTambahan:r\.tanggal_libur_tambahan/);
+  assert.match(backend, /tanggal_libur_tambahan:body\.liburTambahan===undefined\?.*?:dates\(body\.liburTambahan,period\)/);
 });
 
 test('technician and past-month views use saved server dates, never an unsaved local draft', () => {
@@ -176,7 +158,7 @@ test('technician and past-month views use saved server dates, never an unsaved l
     document: { getElementById: id => fields[id] },
     penggunaBolehKelolaPayroll_: () => true,
     periodePayrollSaatIni_: () => '2026-09',
-    periodePayrollTerkunci_: period => period < '2026-09',
+    slipPayrollTerkunci_: period => period < '2026-09',
     ambilDrafTanggalPayroll_: () => { draftReads++; return '31'; },
     String,
     parseFloat

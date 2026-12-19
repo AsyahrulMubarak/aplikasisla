@@ -13,6 +13,19 @@ function context() {
   return c;
 }
 
+test('Admin Raha sees saved grade and contribution controls without a grade edit button', () => {
+  const c = context();
+  c.rolePengguna = () => 'admin_raha';
+  const ticket = { 'ID Tiket': 'TKT-R-1', Status: 'On Progress', Teknisi: 'Teknisi A', 'Penilaian Teknisi': { grade } };
+  const rendered = c.htmlPenilaianTiket_(ticket);
+  assert.match(rendered, /B · 4 poin · Disahkan/);
+  assert.doesNotMatch(rendered, /bukaPenilaianTiket_\('TKT-R-1','grade'/);
+  assert.match(rendered, /bukaPenilaianTiket_\('TKT-R-1','allocation'/);
+  c.rolePengguna = () => 'admin';
+  c.penggunaAktif.Hak_Akses_Cabang = 'Raha';
+  assert.doesNotMatch(c.htmlPenilaianTiket_(ticket), /bukaPenilaianTiket_\('TKT-R-1','grade'/);
+});
+
 test('status realtime parsial mempertahankan grade dan event lama tidak menimpa tiket terbaru', () => {
   const c = context();
   let tickets = [{ 'ID Tiket': 'TKT-1', Status: 'On Progress', 'Versi Workflow': 5, 'Penilaian Teknisi': { revision: 2, grade } }];

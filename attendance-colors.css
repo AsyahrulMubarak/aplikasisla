@@ -1,0 +1,46 @@
+/* Attendance status colors follow the legend independently of page ambience. */
+:root {
+    --attendance-holiday-bg: #fecdd3;
+    --attendance-holiday-text: #881337;
+    --attendance-absent-bg: #1e293b;
+    --attendance-absent-text: #ffffff;
+    --attendance-leave-bg: #bbf7d0;
+    --attendance-leave-text: #166534;
+    --attendance-sick-bg: #bfdbfe;
+    --attendance-sick-text: #1e3a8a;
+    --attendance-correction-bg: #fbcfe8;
+    --attendance-correction-text: #9d174d;
+    --attendance-late-bg: #fef08a;
+    --attendance-late-text: #713f12;
+    --attendance-forgot-exit-bg: #e0f2fe;
+    --attendance-forgot-exit-text: #075985;
+    --attendance-exit-penalty-bg: #e2e8f0;
+    --attendance-exit-penalty-text: #334155;
+}
+
+/* Keep blue distinct from light blue, and pink distinct from purple at night. */
+@media screen {
+    html[data-theme="dark"], html[data-ambience="malam"] {
+        --attendance-holiday-bg: #552334;
+        --attendance-holiday-text: #fecdd3;
+        --attendance-absent-bg: #0a0a0a;
+        --attendance-absent-text: #f8fafc;
+        --attendance-leave-bg: #164e35;
+        --attendance-leave-text: #bbf7d0;
+        --attendance-sick-bg: #1e3a8a;
+        --attendance-sick-text: #dbeafe;
+        --attendance-correction-bg: #701a4a;
+        --attendance-correction-text: #fce7f3;
+        --attendance-late-bg: #66520d;
+        --attendance-late-text: #fef08a;
+        --attendance-forgot-exit-bg: #164e63;
+        --attendance-forgot-exit-text: #e0f2fe;
+        --attendance-exit-penalty-bg: #3f3f46;
+        --attendance-exit-penalty-text: #f4f4f5;
+    }
+}
+
+#tabel-absen, .attendance-color-legend {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}

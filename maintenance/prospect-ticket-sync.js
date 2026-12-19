@@ -1,15 +1,15 @@
         function statusProspekDariStatusTiket_(status) {
-            return ({'on progress':'On Progress', 'pending':'Pending', 'selesai':'Closing / Deal', 'closed':'Closing / Deal', 'cancel':'Batal', 'batal':'Batal'})[String(status || '').trim().toLowerCase()] || '';
+            return ({'on progress':'On Progress', 'pending':'Pending', 'selesai':'Closing / Deal', 'closed':'Closing / Deal', 'closing':'Closing / Deal', 'cancel':'Batal', 'batal':'Batal'})[String(status || '').trim().toLowerCase()] || '';
         }
 
         function pilihProspekUntukTiket_(daftar, tiket) {
             const norm = nilai => String(nilai || '').trim().toLowerCase().replace(/\s+/g, ' ');
-            const sales = nilai => [...new Set(String(nilai || '').split(',').map(norm).filter(Boolean))].sort().join('|');
+            const sales = nilai => String(nilai || '').split(',').map(norm).filter(Boolean);
             const wa = normalisasiWASementara_(tiket.no_wa_klien);
             const cabang = norm(tiket.cabang);
             const waktuTiket = new Date(tiket.waktu_lapor).getTime();
             const nama = norm(tiket.klien_lokasi);
-            const penanggung = sales(tiket.sales);
+            const penanggung = new Set(sales(tiket.sales));
             if (!/^628\d{7,12}$/.test(wa) || !['kendari','raha'].includes(cabang) || !Number.isFinite(waktuTiket)) return { data: [], ambigu: false };
             const unik = new Map();
             (Array.isArray(daftar) ? daftar : []).forEach(p => {
@@ -20,8 +20,10 @@
                 if (!['tahap penawaran','kunjungan toko','on progress','pending','proses servis'].includes(norm(p.status_prospek))) return;
                 const dibuat = new Date(p.tanggal_input).getTime();
                 if (!Number.isFinite(dibuat) || dibuat > waktuTiket) return;
-                // Nama panggilan boleh berbeda hanya jika WA, cabang, dan seluruh sales cocok.
-                if (penanggung ? sales(p.sales_penanggung_jawab) !== penanggung : (!nama || norm(p.nama_calon_customer) !== nama)) return;
+                if (penanggung.size) {
+                    const salesProspek = sales(p.sales_penanggung_jawab);
+                    if (!salesProspek.length || !salesProspek.every(namaSales => penanggung.has(namaSales))) return;
+                } else if (!nama || norm(p.nama_calon_customer) !== nama) return;
                 unik.set(String(p.id_prospek), p);
             });
             const kandidat = [...unik.values()];

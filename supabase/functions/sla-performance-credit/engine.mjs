@@ -17,6 +17,8 @@ export function calculate(source,input={},evaluatedAt=Date.now()) {
   const own=v=>names(v).includes(norm(profile.name));
   const belongs=m=>m.username?m.username===profile.username:norm(m.name)===norm(profile.name);
   const tickets=source.tickets||[], warnings=[], cases=[], points=[], unfinished=[];
+  const preservedResponses=new Map(tickets.filter(t=>t.sla_respon_teknisi).map(t=>[t.id_tiket,t]));
+  const countedResponses=new Set();
   let days=0; for(let d=start;d<end;d+=86400000)if(new Date(d+8*3600000).getUTCDay()!==0)days++;
   const effectiveDays=input.effectiveDays===undefined?days:Number(input.effectiveDays);
   if(!Number.isFinite(effectiveDays)||effectiveDays<0||effectiveDays>days||round(effectiveDays)!==effectiveDays)throw Error('Hari penugasan harus 0–'+days+' dan maksimal empat desimal.');
@@ -47,11 +49,13 @@ export function calculate(source,input={},evaluatedAt=Date.now()) {
       const good=Number.isFinite(time(t.waktu_selesai))&&time(t.waktu_selesai)<=time(t.tenggat_waktu)&&norm(t.status)==='selesai';
       workTotal++;if(good)workGood++;workTickets.push({id:t.id_tiket,good,deadline:t.tenggat_waktu});
     }else if(current&&inMonth(t.tenggat_waktu))workPending++;
-    if(current&&inMonth(t.tenggat_respon)&&(Number.isFinite(time(t.waktu_respon))||time(t.tenggat_respon)<=now)){
+    const ownsResponse=current&&(!t.sla_respon_teknisi||own(t.sla_respon_teknisi));
+    if(ownsResponse&&inMonth(t.tenggat_respon)&&(Number.isFinite(time(t.waktu_respon))||time(t.tenggat_respon)<=now)){
       const good=Number.isFinite(time(t.waktu_respon))&&time(t.waktu_respon)<=time(t.tenggat_respon);
       responseTotal++;if(good)responseGood++;responseTickets.push({id:t.id_tiket,good,deadline:t.tenggat_respon});
+      if(t.sla_respon_teknisi)countedResponses.add(t.id_tiket);
       if(done&&!Number.isFinite(time(t.waktu_respon)))warnings.push(t.id_tiket+': tiket selesai belum memiliki waktu respons; verifikasi bukti sebelum pengesahan.');
-    }else if(current&&inMonth(t.tenggat_respon))responsePending++;
+    }else if(ownsResponse&&inMonth(t.tenggat_respon))responsePending++;
     if((current||(achievement?.members||[]).some(belongs))&&norm(t.status)==='selesai'&&inMonth(t.waktu_selesai)){
       completed.push(t.id_tiket);
       const proof=contextDetails(t,'pending');if(proof||/\bpending\b/i.test(t.keterangan||''))addCase('T',t,proof||t.keterangan);
@@ -65,9 +69,13 @@ export function calculate(source,input={},evaluatedAt=Date.now()) {
   for(const e of source.episodes||[]){
     // An incumbent who remains in a changed team keeps the current episode; count only outgoing members.
     if(!own(e.teknisi)||own(e.pengganti))continue;
-    if(inMonth(e.tenggat_respon)&&(Number.isFinite(time(e.waktu_respon))||time(e.waktu_pergantian)>time(e.tenggat_respon))){
+    const preserved=preservedResponses.get(e.id_tiket);
+    const sameResponse=preserved&&time(e.waktu_respon)===time(preserved.waktu_respon);
+    const ownsResponse=!sameResponse||own(preserved.sla_respon_teknisi)&&!countedResponses.has(e.id_tiket);
+    if(ownsResponse&&inMonth(e.tenggat_respon)&&(Number.isFinite(time(e.waktu_respon))||time(e.waktu_pergantian)>time(e.tenggat_respon))){
       const good=Number.isFinite(time(e.waktu_respon))&&time(e.waktu_respon)<=time(e.tenggat_respon);
       responseTotal++;if(good)responseGood++;responseTickets.push({id:e.id_tiket+' · episode '+e.id,good,deadline:e.tenggat_respon});
+      if(sameResponse)countedResponses.add(e.id_tiket);
     }
     const done=norm(e.status)==='selesai'&&Number.isFinite(time(e.waktu_selesai));
     const latePaused=['pending','outsource'].includes(norm(e.status))&&Number(e.sisa_jeda)<0;

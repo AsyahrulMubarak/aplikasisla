@@ -33,12 +33,12 @@ function createHarness(role = 'admin') {
     'edit-garansi-id', 'edit-garansi-status', 'edit-garansi-durasi',
     'edit-garansi-mulai', 'edit-garansi-habis', 'edit-garansi-keterangan',
     'edit-garansi-ringkasan', 'edit-garansi-ringkasan-id',
-    'edit-garansi-ringkasan-pelanggan', 'edit-garansi-ringkasan-barang',
+    'edit-garansi-ringkasan-pelanggan',
     'edit-garansi-bantuan', 'modal-edit-garansi',
     'btn-simpan-edit-garansi'
   ];
   ids.forEach(id => {
-    elements[id] = { value: '', textContent: '', innerText: '', disabled: false, style: {} };
+    elements[id] = { value: '', textContent: '', innerText: '', disabled: false, dataset: {}, style: {} };
   });
   elements['btn-simpan-edit-garansi'].innerText = 'Simpan Perubahan';
 
@@ -49,7 +49,16 @@ function createHarness(role = 'admin') {
     String,
     Math,
     globalGaransi: [warranty], globalTickets: [],
-    document: { getElementById(id) { return elements[id] || null; } },
+    document: {
+      getElementById(id) { return elements[id] || null; },
+      querySelectorAll() {
+        return (warranty['Item Garansi'] || []).map(item => ({
+          dataset: { durasi: item.durasi_hari, terkunci: String(item.status === 'Diklaim (Hangus)') }
+        }));
+      }
+    },
+    renderItemEditGaransi_() {},
+    bacaPerubahanItemEditGaransi_() { return []; },
     parseSafeDate(value) { return value instanceof Date ? value : new Date(value); },
     roleAdalahAdminOperasional_() { return role === 'admin' || role === 'admin_raha'; },
     rolePengguna() { return role; },
@@ -61,6 +70,10 @@ function createHarness(role = 'admin') {
     async callSupabase(endpoint, method, payload) {
       calls.push({ endpoint, method, payload });
       return [{ id_garansi: 'GRS-009' }];
+    },
+    async kirimKoreksiGaransiSupabase_(payload) {
+      calls.push({ koreksi: true, payload });
+      return { status: 'sukses', statusGaransi: 'Aktif' };
     },
     pastikanHasilMutasiSupabase_(result) {
       if (!Array.isArray(result) || !result.length) throw new Error('Mutation rejected');
@@ -98,7 +111,6 @@ test('an accidental claim can be restored to active from the actual activation t
   assert.equal(elements['edit-garansi-keterangan'].value, 'Catatan lama');
   assert.equal(elements['edit-garansi-ringkasan-id'].textContent, 'GRS-009');
   assert.equal(elements['edit-garansi-ringkasan-pelanggan'].textContent, 'Pelanggan Uji');
-  assert.equal(elements['edit-garansi-ringkasan-barang'].textContent, 'Laptop Uji');
 
   elements['edit-garansi-status'].value = 'Aktif';
   elements['edit-garansi-durasi'].value = '7';
@@ -133,12 +145,33 @@ test('late activation correction recalculates expiry and does not patch unrelate
   context.sinkronkanFormEditGaransi_();
   await context.simpanEditGaransi({ preventDefault() {} });
 
-  const payload = calls.find(call => call.method === 'PATCH').payload;
-  assert.equal(payload.status, 'Aktif');
-  assert.equal(new Date(payload.tanggal_habis) - new Date(payload.tanggal_mulai), 30 * 24 * 60 * 60 * 1000);
-  for (const forbidden of ['id_garansi', 'referensi_tiket_nota', 'nama_pelanggan', 'barang_jasa', 'no_transaksi', 'sales', 'omzet', 'cabang', 'admin_sla']) {
+  const payload = calls.find(call => call.koreksi).payload;
+  assert.equal(payload.waktuPengambilan, '2026-09-10T06:05:06.000Z');
+  assert.equal(payload.waktuSebelumnya, null);
+  assert.equal(payload.durasi, 30);
+  assert.equal(payload.cabang, 'Kendari');
+  for (const forbidden of ['id_garansi', 'referensi_tiket_nota', 'nama_pelanggan', 'barang_jasa', 'no_transaksi', 'sales', 'omzet', 'admin_sla']) {
     assert.equal(Object.hasOwn(payload, forbidden), false, `${forbidden} must remain untouched`);
   }
+});
+
+test('item warranty enables pickup time and submits it with each item duration protected', async () => {
+  const { context, elements, calls, warranty } = createHarness();
+  warranty.Status = 'Aktif';
+  warranty['Waktu Diambil'] = '2026-09-01T02:00:00.000Z';
+  warranty['Item Garansi'] = [{ durasi_hari: 7, status: 'Aktif' }, { durasi_hari: 14, status: 'Diklaim (Hangus)' }];
+  context.bukaEditGaransi('GRS-009');
+  assert.equal(elements['edit-garansi-status'].disabled, true);
+  assert.equal(elements['edit-garansi-durasi'].disabled, true);
+  assert.equal(elements['edit-garansi-mulai'].disabled, false);
+  elements['edit-garansi-mulai'].value = '2026-08-31T15:40:02';
+  context.sinkronkanFormEditGaransi_();
+  assert.equal(elements['edit-garansi-habis'].value, '2026-09-07T15:40:02');
+  await context.simpanEditGaransi({ preventDefault() {} });
+  const payload = calls.find(call => call.koreksi).payload;
+  assert.equal(payload.waktuPengambilan, '2026-08-31T07:40:02.000Z');
+  assert.equal(payload.waktuSebelumnya, warranty['Waktu Diambil']);
+  assert.equal(payload.durasi, null);
 });
 
 test('non-management users cannot open or save warranty edits', async () => {
