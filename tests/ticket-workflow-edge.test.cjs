@@ -19,3 +19,13 @@ test('database rechecks branch/role, rejects missing facts and never dispatches 
  assert.ok(h.calls.every(c=>/\/auth\/v1\/user$|\/users\?|\/rpc\/sla_(tiket_workflow|assert_account_session)$/.test(c)));
 });
 
+
+test('retired ticket request actions cannot reach the database workflow', async () => {
+  h.setAuth({id:f.ids.admin,email:'admin@alfacom.local'});
+  for (const action of ['listRequests','submitRequest','submitRequests','approveRequest','rejectRequest']) {
+    const start = h.calls.length;
+    const response = await h.handler(req({action,requestId:crypto.randomUUID(),data:{pekerjaan:[{}]}}));
+    assert.equal(response.status,400,action);
+    assert.ok(!h.calls.slice(start).some(url => /rpc\/sla_(pengajuan_tiket|tiket_workflow)/.test(url)));
+  }
+});

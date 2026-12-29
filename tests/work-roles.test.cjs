@@ -154,13 +154,17 @@ before(async () => {
   await db.exec(requests);
   await db.exec(migration('20261219070017_profile_technician_sales_roles.sql'));
   await db.exec(`
+    create table sla_account_private.pengajuan_tiket_kelompok(id uuid primary key);
+    grant select,insert,update on sla_account_private.pengajuan_tiket_kelompok to service_role;
+    create function public.sla_pengajuan_tiket_banyak(uuid,text,uuid,jsonb) returns jsonb
+      language sql as $$ select '{}'::jsonb $$;
     insert into sla_account_private.pengajuan_tiket(id,pengaju,nama_pengaju,data)
       values(gen_random_uuid(),gen_random_uuid(),'Pengaju lama','{}');
     insert into sla_ops_outbox(event_key,cabang,phone,message,kind) values
       ('pengajuan-tiket:admin:lama','Kendari','628000000000','Tinjau','pengajuan_tiket'),
       ('pengajuan-tiket:klien:lama','Kendari','628000000000','Tiket terdaftar','client_notification');
   `);
-  await db.exec(migration('20261229000000_input_tiket_kepala_teknisi.sql'));
+  await db.exec(migration('20261229040712_input_tiket_kepala_teknisi.sql'));
 });
 
 after(async () => { await fixture?.db.close(); });
@@ -636,6 +640,8 @@ test('Edit Profil adds Sales to a technician, preserves payroll and revokes both
 test('Kepala Teknisi creates Kendari tickets directly without approval or sales privileges', async () => {
   const { db, ids } = fixture;
   assert.equal((await db.query(`select to_regprocedure('public.sla_pengajuan_tiket(uuid,text,text,uuid,jsonb)') fn`)).rows[0].fn, null);
+  assert.equal((await db.query("select to_regprocedure('public.sla_pengajuan_tiket_banyak(uuid,text,uuid,jsonb)') fn")).rows[0].fn, null);
+  assert.equal((await db.query("select has_table_privilege('service_role','sla_account_private.pengajuan_tiket_kelompok','INSERT') ok")).rows[0].ok, false);
   assert.deepEqual((await db.query(`select state from sla_ops_outbox where event_key like 'pengajuan-tiket:%:lama' order by event_key`))
     .rows.map(row => row.state), ['obsolete', 'pending']);
   await db.query("insert into sla_account_private.kepala_teknisi values ('Kendari',$1) on conflict do nothing", [ids.tech]);

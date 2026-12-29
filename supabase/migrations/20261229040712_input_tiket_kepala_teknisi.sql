@@ -3,10 +3,19 @@ set local lock_timeout = '3s';
 
 -- Retire submission and approval without deleting the historical records.
 -- kontak_pengajuan_tiket() is still used by sla_identitas_kepala_teknisi_tiket().
+drop function if exists public.sla_pengajuan_tiket_banyak(uuid,text,uuid,jsonb);
 drop function if exists public.sla_pengajuan_tiket(uuid,text,text,uuid,jsonb);
 drop function if exists sla_account_private.nama_usulan_tiket(jsonb,boolean);
 revoke all on sla_account_private.pengajuan_tiket from service_role;
 drop policy if exists pengajuan_tiket_server on sla_account_private.pengajuan_tiket;
+-- Batch submissions were enabled separately on some installations.
+do $$
+begin
+  if to_regclass('sla_account_private.pengajuan_tiket_kelompok') is not null then
+    revoke all on sla_account_private.pengajuan_tiket_kelompok from service_role;
+  end if;
+end $$;
+
 update public.sla_ops_outbox set state = 'obsolete'
 where kind = 'pengajuan_tiket' and state = 'pending';
 
