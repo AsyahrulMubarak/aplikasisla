@@ -18,7 +18,7 @@ const ORIGINS = new Set([
   'https://aplikasisla.vercel.app',
   'https://aplikasisla-git-codex-supabase-ce8793-asyahrulmubaraks-projects.vercel.app'
 ]);
-const HEADERS_ABSEN = ['Waktu Absen', 'Nama Pegawai', 'Tipe Absen', 'Keterangan', 'Status Disiplin', 'Kembali Bekerja', 'Bukti Foto', 'Lokasi Maps'];
+const HEADERS_ABSEN = ['Waktu Absen', 'Nama Pegawai', 'Tipe Absen', 'Keterangan', 'Status Disiplin', 'Kembali Bekerja', 'Bukti Foto', 'Lokasi Maps', 'Tanggal Mulai Sakit'];
 const OFFICE = {
   Kendari: { lat: -3.9641006831731826, lon: 122.54316001476751 },
   Raha: { lat: -4.8268920873652625, lon: 122.72467110301972 }
@@ -314,6 +314,8 @@ async function effectiveAbsence(rows, start, end, employee = '', cabang = '') {
       if (returned && d===returnDay && returned<=at) continue;
       out.push({ id_absen:'ABS-'+p.id_pengajuan+'-'+d.replace(/-/g,''), waktu_absen:at.toISOString(),
         nama_pegawai:p.nama_pegawai,role:p.role,tipe_absen:p.jenis,status_disiplin:'Pengajuan Disetujui',
+        // Keep the original start even if the request began in a previous payroll month.
+        tanggal_mulai_sakit:p.jenis==='Sakit'?startDay:'',
         keterangan:'[ID Pengajuan: '+p.id_pengajuan+'] Disetujui oleh '+(p.disetujui_oleh||'-')+'. Alasan: '+(p.alasan||'-'),
         bukti_foto:p.bukti_foto||'-',lokasi_maps:'-',kembali_bekerja_pada:returned?.toISOString()||'' });
     }
@@ -358,7 +360,7 @@ async function getAbsence(body,u) {
     .filter(name=>name&&(!allowedHistoryNames||allowedHistoryNames.has(name))))].sort();
   rows=await payrollPhotos(rows);
   return { status:'sukses',periode:period,riwayatBulanSebelumnya:{periode:period,periodeSebelumnya:previous,namaPegawai:names},
-    data:[HEADERS_ABSEN,...rows.map(r=>[r.waktu_absen,r.nama_pegawai,r.tipe_absen,r.keterangan,r.status_disiplin||'',r.kembali_bekerja_pada||'',r.bukti_foto||'',r.lokasi_maps||''])] };
+    data:[HEADERS_ABSEN,...rows.map(r=>[r.waktu_absen,r.nama_pegawai,r.tipe_absen,r.keterangan,r.status_disiplin||'',r.kembali_bekerja_pada||'',r.bukti_foto||'',r.lokasi_maps||'',r.tanggal_mulai_sakit||''])] };
 }
 async function getReview(u) {
   const today=day(), tomorrow=addDay(today);
