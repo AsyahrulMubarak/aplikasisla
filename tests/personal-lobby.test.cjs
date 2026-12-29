@@ -17,7 +17,7 @@ const user = (role = 'teknisi', salary = 2000000, branch = 'Raha') => ({
 });
 const functions = [
   'normalisasiCabang', 'rolePengguna', 'hakAksesCabangPengguna', 'roleAdalahAdminOperasional_',
-  'roleAdalahManajemen_', 'penggunaSalesLintasCabang_', 'penggunaBolehMengaksesCabang',
+  'kepalaTeknisiKendariAktif_', 'bolehKelolaInputSLA_', 'roleAdalahManajemen_', 'penggunaSalesLintasCabang_', 'penggunaBolehMengaksesCabang',
   'penggunaBergajiDiizinkanModul_', 'penggunaBolehMengaksesAbsensi_', 'penggunaBolehMengaksesSlipGaji_',
   'penggunaBolehMengaksesKpi_', 'penggunaAdminKendariKlaim_', 'cabangKlaimSalesDiizinkan_', 'penggunaBolehKelolaKlaimSales_', 'penggunaBolehTabSLA_',
   'penggunaBolehMenuLobby_', 'bukaKreditPegawai', 'dataSesuaiCabangAktif_', 'parseSafeDate', 'daftarTeknisiUnikTiket_',
@@ -55,6 +55,22 @@ const ticket = (id, points, options = {}) => ({
   'Waktu Selesai': '2026-09-28T16:00:00+08:00', 'Tanggal Lunas': '2026-09-29T10:00:00+08:00',
   'Status SLA': 'TERPENUHI', 'Status SLA Respon': 'TERPENUHI', ...options
 });
+test('Input Tiket is limited to the active head in Kendari and existing input roles', () => {
+  const { c } = harness();
+  const head = { ...user('teknisi', 0, 'Kendari'), KepalaTeknisiKendari: true };
+  assert.equal(c.penggunaBolehTabSLA_('input', head), false);
+  c.cabangAktif = 'Kendari';
+  assert.equal(c.penggunaBolehTabSLA_('input', head), true);
+  assert.equal(c.penggunaBolehTabSLA_('penjualan', head), false);
+  assert.equal(c.bolehKelolaInputSLA_(head), false);
+  assert.equal(c.penggunaBolehTabSLA_('input', { ...head, Role: 'sales' }), false);
+  assert.equal(c.penggunaBolehTabSLA_('input', { ...head, KepalaTeknisiKendari: false }), false);
+  for (const role of ['admin', 'admin_raha', 'manager']) {
+    assert.equal(c.penggunaBolehTabSLA_('input', user(role)), true);
+    assert.equal(c.bolehKelolaInputSLA_(user(role)), true);
+  }
+});
+
 test('Visible menu permissions enforce salary, branch and each role without widening KPI access', () => {
   const { c } = harness();
   const technician = user('teknisi', 0);
