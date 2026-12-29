@@ -2215,7 +2215,7 @@
             return /^bonus disiplin(?:$|\s+bila\b)/.test(normalisasiNamaProfilPayroll_(nama));
         }
 
-        function izinSehariPenuhPayroll_(events, kebijakanKerja, waktuKembali) {
+        function izinSehariPenuhPayroll_(events, kebijakanKerja, waktuKembali, terimaKoreksi) {
             const mulai = kebijakanKerja.mulaiMenit * 60;
             const selesai = kebijakanKerja.selesaiMenit * 60;
             const detik = waktu => waktu.getHours() * 3600 + waktu.getMinutes() * 60 + waktu.getSeconds();
@@ -2228,14 +2228,20 @@
                 const status = String(event['Status Disiplin'] || '');
                 const waktu = new Date(event['Waktu Absen']);
                 const saat = detik(waktu) + (event.isOvernight ? 86400 : 0);
-                if (['Masuk', 'Masuk Setelah Istirahat'].includes(tipe) && !/Lupa Absen Masuk|Koreksi|Auto/i.test(status)) {
+                const masukBiasa = ['Masuk', 'Masuk Setelah Istirahat'].includes(tipe);
+                const masukFisik = masukBiasa && !/Lupa Absen Masuk|Koreksi|Auto/i.test(status);
+                // Koreksi yang tersimpan juga membuktikan kerja sebagian hari, termasuk di luar kota.
+                // Absen otomatis dan koreksi keluar saja tidak membuka sesi kerja.
+                const masukKoreksi = terimaKoreksi && status === 'Koreksi Manual' &&
+                    (masukBiasa || tipe === 'Koreksi - Absen Masuk' || tipe === 'Koreksi - Masuk (Setelah Istirahat)');
+                if (masukFisik || masukKoreksi) {
                     if (masukNyata === null) masukNyata = saat;
                 } else if (/Keluar|Pulang|Izin|Sakit/.test(tipe) && masukNyata !== null) {
                     if (Math.min(saat, selesai) > Math.max(masukNyata, mulai)) return false;
                     masukNyata = null;
                 }
             }
-            // Masuk nyata yang belum ditutup juga membuktikan izin sebagian hari.
+            // Sesi yang masih terbuka harus sudah memasuki jam kerja.
             return masukNyata === null || Math.max(masukNyata, mulai) >= selesai;
         }
 
@@ -2451,10 +2457,17 @@
             const tanggalEfektifResign = /^\d{4}-\d{2}-\d{2}$/.test(profil['Tanggal Efektif Resign'])
                 ? profil['Tanggal Efektif Resign'] : null;
 
+            const aturanSakitIzinBaru = bulanTahun >= '2026-12';
+            // Perhitungan di bawah membaca jam kalender dengan getHours() dkk.
+            // Samakan jam pada salinan lokal agar batas masuk tetap WITA di perangkat zona lain.
+            const jamSlip = waktu => {
+                if (!aturanSakitIzinBaru || !Number.isFinite(waktu.getTime()) || waktu.getTimezoneOffset() === -480) return waktu;
+                return new Date(new Date(waktu.getTime() + 8 * 3600000).toISOString().slice(0, -1));
+            };
             let rekapanMentah = {};
             globalAbsen.forEach(a => {
                 if (a['Nama Pegawai'] !== namaTarget) return;
-                let dOrig = new Date(a['Waktu Absen']);
+                let dOrig = jamSlip(new Date(a['Waktu Absen']));
                 if (isNaN(dOrig.getTime())) return;
 
                 let d = new Date(dOrig.getTime());
@@ -2474,7 +2487,8 @@
                     if (tanggalEfektifResign !== null && dateKey >= tanggalEfektifResign) return;
                     if(!rekapanMentah[dateKey]) rekapanMentah[dateKey] = [];
 
-                    let aCopy = {...a};
+                    let aCopy = {...a, 'Waktu Absen': dOrig};
+                    if (a['Kembali Bekerja']) aCopy['Kembali Bekerja'] = jamSlip(new Date(a['Kembali Bekerja']));
                     if (isOvernight) aCopy['isOvernight'] = true;
                     rekapanMentah[dateKey].push(aCopy);
                 }
@@ -2492,7 +2506,8 @@
             const namaHariArr = ["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
             // Variabel untuk melacak tanggal hari ini agar "Alpa" tidak menembus hari esok
-            let now = new Date();
+            const sekarang = new Date();
+            const now = jamSlip(sekarang);
             let isCurrentMonth = (now.getFullYear() == thnPilih && String(now.getMonth()+1).padStart(2,'0') == blnPilih);
             let todayDate = now.getDate();
 
@@ -2538,7 +2553,8 @@
                     const tipe = String(e['Tipe Absen'] || '');
                     const status = String(e['Status Disiplin'] || '');
                     const waktu = new Date(e['Waktu Absen']);
-                    return tipe.includes('Masuk') && !/Lupa Absen Masuk|Koreksi|Auto/i.test(status) &&
+                    return tipe.includes('Masuk') && (!aturanSakitIzinBaru || !tipe.includes('Koreksi')) &&
+                        !/Lupa Absen Masuk|Koreksi|Auto/i.test(status) &&
                         !isNaN(waktu.getTime()) && (!waktuMulaiIzinSakit || waktu >= waktuMulaiIzinSakit);
                 }).map(e => new Date(e['Waktu Absen'])).sort((a,b) => a - b)[0] || null;
                 // Cadangan untuk catatan lama saat trigger penutup absen belum
@@ -2551,17 +2567,18 @@
                     if (tipe.includes('Masuk')) { sesiMasihTerbuka = true; masukTerakhir = e; }
                     else if (/Keluar|Pulang|Sakit|Izin/.test(tipe)) sesiMasihTerbuka = false;
                 });
-                const sakitPertama = events.filter(e => String(e['Tipe Absen'] || '').includes('Sakit'))
-                    .sort((a, b) => new Date(a['Waktu Absen']) - new Date(b['Waktu Absen']))[0];
+                const pengajuanSakit = events.filter(e => String(e['Tipe Absen'] || '').includes('Sakit'))
+                    .sort((a, b) => a['Waktu Absen'] - b['Waktu Absen']);
+                const sakitPertama = pengajuanSakit[0];
+                const masukSebelumSakit = sakitPertama && events.some(e => String(e['Tipe Absen'] || '').includes('Masuk') &&
+                    e['Waktu Absen'] < sakitPertama['Waktu Absen']);
                 const sakitPagiBerkuota = !!sakitPertama && kuotaSakitTerpakai < 3 &&
-                    !waktuKembaliFisik &&
-                    !events.some(e => String(e['Tipe Absen'] || '').includes('Masuk') &&
-                        new Date(e['Waktu Absen']) < new Date(sakitPertama['Waktu Absen']));
-                const lewatBatasFinalisasi = now.getTime() >= new Date(dateKey + 'T06:00:00+08:00').getTime() + 86400000;
+                    !waktuKembaliFisik && !masukSebelumSakit;
+                const lewatBatasFinalisasi = sekarang.getTime() >= new Date(dateKey + 'T06:00:00+08:00').getTime() + 86400000;
                 if (sesiMasihTerbuka && !sudahAutoKeluar && !sakitPagiBerkuota && lewatBatasFinalisasi && masukTerakhir) {
                     const penaltiLupaKeluar = countLupaPulang >= 3;
                     const menitKeluar = kebijakanKerja.selesaiMenit - (penaltiLupaKeluar ? 90 : 0);
-                    const jadwalKeluar = new Date(new Date(dateKey + 'T00:00:00+08:00').getTime() + menitKeluar * 60000);
+                    const jadwalKeluar = jamSlip(new Date(new Date(dateKey + 'T00:00:00+08:00').getTime() + menitKeluar * 60000));
                     const waktuKeluar = new Date(Math.max(jadwalKeluar.getTime(), new Date(masukTerakhir['Waktu Absen']).getTime()));
                     events.push({ 'Waktu Absen': waktuKeluar.toISOString(), 'Nama Pegawai': namaTarget,
                         'Tipe Absen': 'Keluar', 'Status Disiplin': penaltiLupaKeluar
@@ -2569,7 +2586,7 @@
                         'Keterangan': 'Keluar terisi otomatis pada slip karena absen keluar belum tercatat.' });
                 }
                 if (sudahAutoKeluar || (sesiMasihTerbuka && !sakitPagiBerkuota && lewatBatasFinalisasi)) countLupaPulang++;
-                let isSakitExplicit = events.some(e => String(e['Tipe Absen']).includes('Sakit'));
+                const isSakitExplicit = !!sakitPertama;
                 let isIzinExplicit = events.some(e => String(e['Tipe Absen']).includes('Izin'));
                 const waktuKembaliPengajuan = events.map(e => new Date(e['Kembali Bekerja'] || NaN))
                     .filter(d => !isNaN(d.getTime()) && d.getFullYear() === currDate.getFullYear() && d.getMonth() === currDate.getMonth() && d.getDate() === currDate.getDate())
@@ -2601,11 +2618,11 @@
                 // Simpan jumlah hari izin untuk rekap absensi.
                 if (isIzinExplicit && !isHariLibur && !isFutureDate) countIzin++;
                 // Disiplin dan bonus kehadiran memakai jumlah hari izin penuh.
-                // Koreksi/autofill masuk tidak menjadikan izin penuh sebagai izin setengah hari.
                 if (isIzinExplicit && !isHariLibur && !isFutureDate &&
-                    izinSehariPenuhPayroll_(events, kebijakanKerja, waktuKembaliPengajuan)) countIzinFull++;
+                    izinSehariPenuhPayroll_(events, kebijakanKerja, waktuKembaliPengajuan, aturanSakitIzinBaru)) countIzinFull++;
 
                 let applySakitFull = false; let applySakitKosong = false;
+                let menungguKembaliSakit = false;
                 let applySakitSebelumMasuk = false;
                 let applySakitSisaHari = false;
                 // Hari izin yang memiliki absen fisik tetap mengikuti sesi kerja nyata.
@@ -2626,14 +2643,23 @@
                 let totalDetikLemburHariIni = 0;
                 let potonganIstirahatHariIniDetik = 0;
 
+                const batasMasukSetelahIstirahatDetik = (13 * 60 + 30) * 60;
+                const detikKembaliFisik = waktuKembaliFisik
+                    ? waktuKembaliFisik.getHours() * 3600 + waktuKembaliFisik.getMinutes() * 60 + waktuKembaliFisik.getSeconds()
+                    : 0;
                 if (!isHariLibur && !isFutureDate && isSakitExplicit) {
                     const kuotaSakitTersedia = kuotaSakitTerpakai < 3;
-                    kuotaSakitTerpakai++;
+                    // Pengajuan baru tetap memakai satu hari. Lanjutan menunggu absen fisik sampai 13.30 WITA.
+                    const sakitLanjutan = aturanSakitIzinBaru && pengajuanSakit.every(e =>
+                        e['Tanggal Mulai Sakit'] && e['Tanggal Mulai Sakit'] < dateKey);
+                    const kembaliTepatWaktu = sakitLanjutan && waktuKembaliFisik && detikKembaliFisik <= batasMasukSetelahIstirahatDetik;
+                    menungguKembaliSakit = sakitLanjutan && !waktuKembaliFisik && now <= new Date(dateKey + 'T13:30:00');
+                    if (!kembaliTepatWaktu && !menungguKembaliSakit) kuotaSakitTerpakai++;
                     if (kuotaSakitTersedia && waktuKembaliFisik) {
                         applySakitSebelumMasuk = true;
                     } else if (!statusMenutupSesiFisik) {
-                        if (kuotaSakitTersedia) applySakitFull = true;
-                        else applySakitKosong = true;
+                        applySakitFull = kuotaSakitTersedia && !menungguKembaliSakit;
+                        applySakitKosong = !kuotaSakitTersedia;
                     } else if (kuotaSakitTersedia && !waktuKembaliEfektif && String(eventPenutupIzinSakit['Tipe Absen']).includes('Sakit')) {
                         // Pegawai sudah bekerja lalu sakit: sesi nyata berakhir pada
                         // waktu pengajuan, sisa jadwal dibayar dari kuota sakit.
@@ -2663,11 +2689,7 @@
                         return tipeEvent.includes('Keluar') || tipeEvent.includes('Pulang');
                     });
 
-                    // Persetujuan sakit mengisi jadwal dasar. Jika pegawai datang
-                    // siang, waktu fisiknya menggantikan checkpoint siang saja.
-                    // Bila sakit pagi berakhir saat pegawai hadir siang, jam masuk
-                    // pagi tetap kosong/biru. Hak upah sakit hari itu tetap
-                    // mengikuti kuota yang sudah berlaku.
+                    // Tanpa absen fisik yang mengakhiri sakit, gunakan jadwal dasar.
                     msk1 = masukSiangNyata ? "-" : "08:00";
                     msk2 = masukSiangNyata ? formatEventSakit(masukSiangNyata) : "13:30";
                     msk2DariAbsenFisik = !!masukSiangNyata &&
@@ -2735,9 +2757,8 @@
                         lemHariIni += detikLemburSakit * (5000 / 3600);
                         txtLemburJam = formatDurasiDetikPayroll(detikLemburSakit);
                     }
-                } else if (applySakitKosong && !adaAbsenFisik) {
-                    // Kuota sakit habis: tidak memberi jam atau upah otomatis.
-                    // Ketika ada absen fisik, gunakan perhitungan sesi biasa di bawah.
+                } else if ((applySakitKosong || menungguKembaliSakit) && !adaAbsenFisik) {
+                    // Tidak memberi jam atau upah otomatis saat menunggu atau setelah kuota habis.
                     events.forEach(event => {
                         const ket = String(event['Keterangan'] || '').trim();
                         if (ket && ket !== '-') ketList.push(ket);
@@ -2756,7 +2777,6 @@
                     let potonganCheckpointIstirahatDetik = 0;
                     let potonganIstirahatTerekamDetik = 0;
                     const catatanHukumanIstirahat = [];
-                    const batasMasukSetelahIstirahatDetik = (13 * 60 + 30) * 60;
                     const maksimumPotonganIstirahatDetik = 90 * 60;
                     const sesiKerjaHariIni = [];
                     events.sort((a,b) => new Date(a['Waktu Absen']) - new Date(b['Waktu Absen']));
@@ -2764,9 +2784,10 @@
                     const detikSakitAwal = waktuSakitAwal
                         ? waktuSakitAwal.getHours() * 3600 + waktuSakitAwal.getMinutes() * 60 + waktuSakitAwal.getSeconds()
                         : 0;
-                    const detikKembaliFisik = waktuKembaliFisik
-                        ? waktuKembaliFisik.getHours() * 3600 + waktuKembaliFisik.getMinutes() * 60 + waktuKembaliFisik.getSeconds()
-                        : 0;
+                    // Bayar sakit pagi dari awal jadwal tanpa membuat sesi masuk fisik fiktif.
+                    const isiMasukPagiSakit = aturanSakitIzinBaru && applySakitSebelumMasuk && !masukSebelumSakit &&
+                        waktuSakitAwal.getHours() < 12 && detikKembaliFisik > 12 * 3600;
+                    if (isiMasukPagiSakit) msk1 = formatJamMenitPayroll(kebijakanKerja.mulaiMenit);
                     const waktuSakitSisaHari = applySakitSisaHari ? new Date(eventPenutupIzinSakit['Waktu Absen']) : null;
                     const detikSakitSisaHari = waktuSakitSisaHari
                         ? waktuSakitSisaHari.getHours() * 3600 + waktuSakitSisaHari.getMinutes() * 60 + waktuSakitSisaHari.getSeconds()
@@ -2776,7 +2797,7 @@
                     const detikSakitSebelumMasuk = applySakitSebelumMasuk
                         ? Math.min(kebijakanKerja.durasiMenit * 60, Math.max(0,
                             Math.min(detikKembaliFisik, kebijakanKerja.selesaiMenit * 60) -
-                            Math.max(detikSakitAwal, kebijakanKerja.mulaiMenit * 60)))
+                            Math.max(isiMasukPagiSakit ? 0 : detikSakitAwal, kebijakanKerja.mulaiMenit * 60)))
                         : 0;
                     if (applySakitSebelumMasuk) {
                         ketList.push('Sakit berhenti saat absen fisik ' + formatDurasiDetikPayroll(detikKembaliFisik));
@@ -2813,7 +2834,7 @@
 
                         if (tipe.includes("Masuk")) {
                             const sesiSudahTerbuka = detikSesiTerbuka !== null;
-                            const masukPagiTerlambatSiang = tipe === 'Masuk' && status === 'Terlambat Masuk';
+                            const masukPagiTerlambatSiang = !isiMasukPagiSakit && tipe === 'Masuk' && status === 'Terlambat Masuk';
                             const adalahCheckpointIstirahat = tipe.includes('Setelah Istirahat') || (!isAutoMasuk && !masukPagiTerlambatSiang && detikEvent >= 12 * 3600);
                             const adalahMasukPagi = isAutoMasuk || masukPagiTerlambatSiang || (!tipe.includes('Setelah Istirahat') && jamFloat < 12);
                             const adalahMasukSiang = tipe.includes('Setelah Istirahat') || (!isAutoMasuk && !masukPagiTerlambatSiang && jamFloat >= 12);
@@ -3289,7 +3310,7 @@
             if (!gajiPokokTetap && ['Kendari', 'Semua'].includes(cabangBonusKehadiran) && bulanTahun >= '2026-10' && (parseFloat(gapokRaw) || 0) > 0 && countDiLuarMasaKerja < totalHariBulanIni) {
                 // Bonus ini terpisah dari bonus/denda disiplin lama dan berlaku
                 // untuk profil bergaji cabang Kendari dan Semua.
-                const periodeWita = new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 7);
+                const periodeWita = new Date(sekarang.getTime() + 8 * 3600000).toISOString().slice(0, 7);
                 const menungguPeriode = bulanTahun > periodeWita;
                 const memenuhiSyarat = countIzinFull === 0 && countAlpa === 0;
                 bonusKehadiranPenuh = !pegawaiBaru && !menungguPeriode && memenuhiSyarat ? 200000 : 0;
