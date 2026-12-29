@@ -45,8 +45,6 @@ const assets = [
     "ticket-assessment.css",
     "ticket-assessment.js",
     "ticket-label.js",
-    "ticket-requests.css",
-    "ticket-requests.js",
     "ticket-workflow.css",
     "ticket-workflow.js",
     "vendor/pdfjs/LICENSE",

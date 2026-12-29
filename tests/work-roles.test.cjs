@@ -63,7 +63,8 @@ before(async () => {
     create schema storage;
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     grant usage on schema sla_sales_private to authenticated, service_role;
-    alter table tiket add column if not exists merk_mesin text;
+    alter table tiket add column if not exists merk_mesin text, add column if not exists jenis_layanan text,
+      add column if not exists kelengkapan text[];
     alter table garansi add column if not exists tiket_klaim_garansi text, add column if not exists status text;
     alter table users add column username_login text;
     alter table users enable row level security;
@@ -140,8 +141,8 @@ before(async () => {
       add column if not exists klaim_sales_username text, add column if not exists klaim_sales_admin text,
       add column if not exists klaim_sales_diajukan_pada timestamptz, add column if not exists klaim_sales_diputuskan_pada timestamptz;
     ${section(head, 'create table sla_account_private.kepala_teknisi ', 'create table sla_account_private.kepala_penugasan_awal')}
-    ${section(head,'create function sla_account_private.is_kepala_teknisi(p_actor','alter policy sla_work_role_ticket_read')}
-    ${section(requests,'create function sla_account_private.nama_usulan_tiket','create function sla_account_private.notif_klien_pengajuan')}
+    ${section(head,'create function sla_account_private.is_kepala_teknisi(p_actor','create function sla_account_private.kepala_teknisi_tersedia')}
+    ${section(head,'create function sla_account_private.kepala_notif_penugasan','-- Extend the existing ticket workflow')}
     ${section(targets,'create table public.sla_sales_targets','create table public.sla_sales_followups')}
     ${section(targets,'create function sla_sales_private.save_target','create function sla_sales_private.save_followup')}
     ${section(claims('sales-claims.sql'),'create or replace function public.sla_admin_kendari','create or replace function public.sla_jaga_klaim_sales')}
@@ -150,7 +151,20 @@ before(async () => {
     grant execute on function public.sla_ajukan_klaim_sales(text,text,text,text,text) to service_role;
   `);
   await db.exec(migration('20261010031528_manager_director_sales_claims.sql'));
+  await db.exec(requests);
   await db.exec(migration('20261219070017_profile_technician_sales_roles.sql'));
+  await db.exec(`
+    create table sla_account_private.pengajuan_tiket_kelompok(id uuid primary key);
+    grant select,insert,update on sla_account_private.pengajuan_tiket_kelompok to service_role;
+    create function public.sla_pengajuan_tiket_banyak(uuid,text,uuid,jsonb) returns jsonb
+      language sql as $$ select '{}'::jsonb $$;
+    insert into sla_account_private.pengajuan_tiket(id,pengaju,nama_pengaju,data)
+      values(gen_random_uuid(),gen_random_uuid(),'Pengaju lama','{}');
+    insert into sla_ops_outbox(event_key,cabang,phone,message,kind) values
+      ('pengajuan-tiket:admin:lama','Kendari','628000000000','Tinjau','pengajuan_tiket'),
+      ('pengajuan-tiket:klien:lama','Kendari','628000000000','Tiket terdaftar','client_notification');
+  `);
+  await db.exec(migration('20261229040712_input_tiket_kepala_teknisi.sql'));
 });
 
 after(async () => { await fixture?.db.close(); });
@@ -601,9 +615,8 @@ test('Edit Profil adds Sales to a technician, preserves payroll and revokes both
   for (const [session,allowed] of [[sales,false],[tech,true]]) {
     assert.equal((await asUser(session,null,'select sla_account_private.is_kepala_teknisi() ok')).rows[0].ok,allowed);
   }
-  const names = () => asService(`select sla_account_private.nama_usulan_tiket('["tech"]',true) sales,
-    sla_account_private.nama_usulan_tiket('["tech"]',false) teknisi`);
-  assert.deepEqual((await names()).rows[0],{sales:'Teknisi A',teknisi:'Teknisi A'});
+  await assert.rejects(asUser(sales, '/tiket', `insert into tiket(id_tiket,cabang,status,teknisi)
+    values('TKT-990','Kendari','Menunggu','Belum Ditugaskan')`), /row-level security/);
   const target = () => asUser(admin,null,'select sla_sales_private.save_target($1) item',[JSON.stringify({
     username:'tech',cabang:'Kendari',periode:'2026-12',omzet:50000000,konversi:10,followup_harian:3,bukti_wajib:true
   })]);
@@ -620,9 +633,38 @@ test('Edit Profil adds Sales to a technician, preserves payroll and revokes both
   for (const s of [tech,sales]) await assert.rejects(context(s), /sesi sudah tidak aktif/);
   assert.equal((await context(await newSession(ids.tech))).role,'teknisi');
   assert.equal((await asService("select sla_has_sales_role('tech') ok")).rows[0].ok,false);
-  await assert.rejects(names(),/Pilih sales/);
   await assert.rejects(target(),/Sales tidak aktif/);
   assert.equal((await read())[0].role,'teknisi');
+});
+
+test('Kepala Teknisi creates Kendari tickets directly without approval or sales privileges', async () => {
+  const { db, ids } = fixture;
+  assert.equal((await db.query(`select to_regprocedure('public.sla_pengajuan_tiket(uuid,text,text,uuid,jsonb)') fn`)).rows[0].fn, null);
+  assert.equal((await db.query("select to_regprocedure('public.sla_pengajuan_tiket_banyak(uuid,text,uuid,jsonb)') fn")).rows[0].fn, null);
+  assert.equal((await db.query("select has_table_privilege('service_role','sla_account_private.pengajuan_tiket_kelompok','INSERT') ok")).rows[0].ok, false);
+  assert.deepEqual((await db.query(`select state from sla_ops_outbox where event_key like 'pengajuan-tiket:%:lama' order by event_key`))
+    .rows.map(row => row.state), ['obsolete', 'pending']);
+  await db.query("insert into sla_account_private.kepala_teknisi values ('Kendari',$1) on conflict do nothing", [ids.tech]);
+  const head = await newSession(ids.tech);
+  const save = (branch, status, latitude = null) => asUser(head, '/tiket', `
+    insert into tiket(id_tiket,cabang,teknisi,status,jenis_pekerjaan,lokasi_pemasangan_latitude,lokasi_pemasangan_longitude)
+    values('TKT-991',$1,'Belum Ditugaskan',$2,'Pemasangan',$3,$4) returning id_tiket,status,teknisi`,
+    [branch, status, latitude, latitude === null ? null : 122.5]);
+  await assert.rejects(save('Raha','Menunggu'), /row-level security/);
+  await assert.rejects(save('Kendari','Selesai'), /row-level security/);
+  assert.deepEqual((await save('Kendari','Menunggu',-4.01)).rows[0],
+    {id_tiket:'TKT-991',status:'Menunggu',teknisi:'Belum Ditugaskan'});
+  assert.equal((await asUser(head,'/tiket',"update tiket set jenis_pekerjaan='Ubah' where id_tiket='TKT-991'")).affectedRows,0);
+  assert.equal((await asUser(head,'/tiket',"delete from tiket where id_tiket='TKT-991'")).affectedRows,0);
+  await assert.rejects(asUser(head, '/penjualan', "insert into penjualan(id_penjualan,cabang) values('SLS-991','Kendari')"), /row-level security/);
+  await db.exec("update users set no_wa='628000000001' where username='tech'");
+  await asUser(head, '/tiket', `insert into tiket(id_tiket,cabang,teknisi,status,jenis_layanan,jenis_pekerjaan,no_wa_klien)
+    values('TKT-992','Kendari','Teknisi A','Menunggu','perbaikan','Servis','628000000002') returning id_tiket`);
+  assert.deepEqual((await db.query(`select kind,phone from sla_ops_outbox
+    where message like '%TKT-992%' and state='pending' and actor='tech' order by phone`)).rows,
+    [{kind:'kepala_teknisi_penugasan',phone:'628000000001'}, {kind:'client_notification',phone:'628000000002'}]);
+  assert.deepEqual((await db.query('select nama_pengaju,status from sla_account_private.pengajuan_tiket')).rows,
+    [{nama_pengaju:'Pengaju lama', status:'Menunggu'}]);
 });
 
 test('Mobile Edit Profil checks, saves and removes the second role through the profile service', {skip: process.env.SLA_BROWSER_TESTS !== '1'}, async () => {
@@ -875,6 +917,89 @@ test('Local browser signs in as Juna Sales, logs out, then signs in as Juna Tekn
     assert.equal(await page.locator('#ticket-container [data-ticket-id="TKT-1"]').count(),0);
     assert.deepEqual(selected,['sales','teknisi']);
     assert.deepEqual(errors,[]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('Mobile Kepala Teknisi opens only Input Tiket and saves directly after an admin used Penjualan Langsung',
+  {skip: process.env.SLA_BROWSER_TESTS !== '1'}, async () => {
+  const { chromium } = require('playwright');
+  const browser = await chromium.launch({channel:'chrome', headless:true});
+  const errors = [], requests = [];
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:900}, serviceWorkers:'block'});
+    page.setDefaultTimeout(6000);
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      const file = url.pathname.slice(1) || 'index.html';
+      if (url.origin === appOrigin && /^(?:fonts\/)?[\w.-]+\.(html|js|css|json|webp|png|ttf|woff2)$/.test(file)) {
+        return route.fulfill({path:path.join(release || root, file)});
+      }
+      if (url.pathname.startsWith('/functions/')) requests.push(url.pathname);
+      return route.abort();
+    });
+    await page.goto(appOrigin);
+    await page.evaluate(() => {
+      cabangAktif = 'Kendari';
+      penggunaAktif = {Role:'admin', Username:'admin', Hak_Akses_Cabang:'Kendari', 'Nama Asli':'Admin'};
+      window.writes = [];
+      window.head = true;
+      callSupabase = async (endpoint, method, data) => {
+        if (endpoint === 'rpc/sla_kepala_teknisi_context') return window.head;
+        if (endpoint.startsWith('rpc/')) return [];
+        if (method === 'POST') {
+          window.writes.push({endpoint, data});
+          return [data];
+        }
+        return endpoint.startsWith('sla_tiket_workspace?') ? window.writes.map(w => w.data) : [];
+      };
+      mulaiRealtimeSLA_ = async () => {};
+      bukaAplikasiSLA();
+    });
+    await page.locator('#nav-input').click();
+    await page.locator('#btn-input-sls').click();
+    assert(await page.locator('#form-sls').isVisible());
+    assert.equal(await page.locator('#pengajuan-tiket, #pt-form, #pt-detail').count(), 0);
+
+    await page.evaluate(() => {
+      penggunaAktif = {Role:'teknisi', Username:'tech', 'Nama Asli':'Teknisi A',
+        Hak_Akses_Cabang:'Kendari'};
+      bukaAplikasiSLA();
+    });
+    assert.equal(await page.locator('#nav-input').isVisible(),false);
+    assert(await page.evaluate(() => ambilSemuaData(true)));
+    assert.match(await page.locator('#nama-login').innerText(), /KEPALA TEKNISI/);
+    await page.getByRole('button',{name:'Input Tiket',exact:true}).click();
+    assert(await page.locator('#form-sla').isVisible());
+    assert.equal(await page.locator('#btn-input-sls').isVisible(),false);
+    assert.equal(await page.locator('#nav-penjualan').isVisible(),false);
+    await page.evaluate(async () => {
+      switchInputTab('sls');
+      await submitData(new Event('submit'), 'sls');
+    });
+    assert.equal(await page.locator('#form-sls').isVisible(),false);
+    await page.locator('#input-sla-respon').fill('1');
+    await page.locator('#input-sla').fill('24');
+    await page.locator('#input-klien').fill('Klien uji Kendari');
+    await page.locator('#input-wa-klien').fill('628000000002');
+    await page.locator('.input-jenis-layanan-tiket').selectOption('instalasi');
+    await page.locator('.input-pekerjaan-multi').fill('Pasang jaringan');
+    await page.locator('.input-koordinat-pemasangan').fill('-4.01, 122.5');
+    await page.locator('#btn-submit-edit').click();
+    await page.locator('#page-tiket').waitFor();
+    const writes = await page.evaluate(() => window.writes);
+    assert.deepEqual(writes.map(w => w.endpoint), ['tiket']);
+    const ticket = writes[0].data;
+    assert.deepEqual([ticket.cabang,ticket.status,ticket.jenis_pekerjaan,ticket.lokasi_pemasangan_latitude],
+      ['Kendari','Menunggu','Pasang jaringan',-4.01]);
+    await page.locator('#nav-input').click();
+    await page.evaluate(() => { window.head = false; return ambilSemuaData(true); });
+    assert.equal(await page.locator('#nav-input').isVisible(),false);
+    assert(await page.locator('#page-tiket').isVisible());
+    assert.deepEqual(requests, []);
+    assert.deepEqual(errors, []);
   } finally {
     await browser.close();
   }

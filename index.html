@@ -1356,103 +1356,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
         </div>
     </dialog>
 
-    <dialog id="pt-form" class="work-detail-dialog pt-dialog" aria-labelledby="pt-judul">
-        <form class="work-detail-content">
-            <h3 id="pt-judul">Pengajuan Tiket Baru</h3>
-            <p>Isi data klien sekali, lalu tambahkan pekerjaan yang perlu ditinjau Admin Kendari.</p>
-            <label for="pt-klien">Nama klien &amp; lokasi</label>
-            <input type="text" id="pt-klien" name="klien_lokasi" required maxlength="300" autofocus>
-            <label for="pt-wa">WhatsApp klien (opsional)</label>
-            <input type="tel" id="pt-wa" name="no_wa_klien" maxlength="24" placeholder="08… atau 628…">
-            <div id="pt-jobs"></div>
-            <button type="button" id="pt-tambah-pekerjaan" class="pt-secondary">+ Tambah Pekerjaan</button>
-            <p id="pt-jumlah-pekerjaan" aria-live="polite"></p>
-            <p role="alert"></p>
-            <div class="pt-actions">
-                <button type="button" class="pt-secondary" data-close>Batal</button>
-                <button type="submit" class="pt-primary">Kirim Pengajuan</button>
-            </div>
-        </form>
-    </dialog>
-
-    <template id="pt-job-template">
-        <section class="pt-job">
-            <div class="pt-job-heading">
-                <h4></h4>
-                <button type="button" class="pt-reject" data-pt-remove>Hapus</button>
-            </div>
-            <div id="pt-layanan"></div>
-            <label for="pt-pekerjaan">Deskripsi pekerjaan atau keluhan</label>
-            <textarea id="pt-pekerjaan" name="jenis_pekerjaan" rows="3" maxlength="2000" required></textarea>
-            <div class="pt-device">
-                <h5>Perangkat dan lokasi <span>(opsional)</span></h5>
-                <div class="pt-pair">
-                    <div><label for="pt-merk">Merek mesin</label>
-                        <input type="text" id="pt-merk" name="merk_mesin" maxlength="80"></div>
-                    <div><label for="pt-sn">Serial number</label>
-                        <input type="text" id="pt-sn" name="serial_number" maxlength="120"></div>
-                </div>
-                <div id="pt-alasan-sn" hidden>
-                    <label for="pt-alasan-serial">Alasan servis biasa bila SN masih bergaransi atau punya tiket aktif</label>
-                    <textarea id="pt-alasan-serial" name="alasan_serial" rows="2" minlength="5" maxlength="1000"></textarea>
-                </div>
-                <label for="pt-barang">Kelengkapan (satu barang per baris)</label>
-                <textarea id="pt-barang" name="kelengkapan" rows="2" maxlength="2430"></textarea>
-                <div class="pt-location"></div>
-            </div>
-            <div class="pt-pair">
-                <div><label for="pt-respon">SLA respons (jam)</label>
-                    <input type="number" id="pt-respon" name="target_sla_respon_jam" min="0.1" max="1000" step="0.1" value="1" required></div>
-                <div><label for="pt-sla">SLA pengerjaan (jam)</label>
-                    <input type="number" id="pt-sla" name="target_sla_jam" min="0.1" max="1000" step="0.1" value="24" required></div>
-            </div>
-            <label for="pt-grade">Usulan grade</label>
-            <select name="grade" id="pt-grade">
-                <option value="">Belum diusulkan</option>
-                <option>D</option><option>C</option><option>B</option><option>A</option><option>S</option>
-            </select>
-            <fieldset>
-                <legend>Usulan teknisi</legend>
-                <div id="pt-teknisi" class="checkbox-group"></div>
-            </fieldset>
-            <details>
-                <summary>Transaksi &amp; sales (opsional)</summary>
-                <label for="pt-transaksi">No. transaksi / SO (iPOS)</label>
-                <input type="text" id="pt-transaksi" name="no_transaksi" maxlength="120">
-                <fieldset>
-                    <legend>Sales penanggung jawab</legend>
-                    <div id="pt-sales" class="checkbox-group"></div>
-                </fieldset>
-            </details>
-            <label class="pt-check"><input id="pt-terjadwal" type="checkbox" aria-controls="pt-janji"> Terjadwal</label>
-            <fieldset id="pt-janji" hidden disabled>
-                <label for="pt-jadwal">Usulan jadwal klien (WITA)</label>
-                <input id="pt-jadwal" type="datetime-local" required>
-                <label for="pt-konfirmasi">Bukti konfirmasi jadwal dari klien</label>
-                <textarea id="pt-konfirmasi" rows="2" maxlength="500" required></textarea>
-            </fieldset>
-        </section>
-    </template>
-
-    <dialog id="pt-detail" class="work-detail-dialog pt-dialog" aria-labelledby="pt-klien-detail">
-        <form class="work-detail-content">
-            <h3 id="pt-klien-detail"></h3>
-            <p id="pt-info"></p>
-            <dl id="pt-rincian"></dl>
-            <div id="pt-keputusan" hidden>
-                <p>Jika diterima, tiket akan dibuat sesuai usulan. Klien dan teknisi yang ditugaskan akan diberi tahu jika nomor WhatsApp tersedia.</p>
-                <label for="pt-alasan">Alasan jika ditolak (opsional)</label>
-                <textarea id="pt-alasan" maxlength="500" rows="2"></textarea>
-            </div>
-            <p role="alert"></p>
-            <div class="pt-actions">
-                <button type="button" class="pt-secondary" data-close>Tutup</button>
-                <button type="submit" class="pt-reject" value="rejectRequest" hidden>Tolak</button>
-                <button type="submit" class="pt-primary" value="approveRequest" hidden>Terima &amp; buat tiket</button>
-            </div>
-        </form>
-    </dialog>
-
     <dialog id="modal-alokasi-kepala-teknisi" class="work-detail-dialog" aria-labelledby="judul-alokasi-kepala-teknisi" oncancel="if (this.querySelector('[type=submit]').disabled) event.preventDefault()">
         <form class="work-detail-content" onsubmit="simpanAlokasiKepalaTeknisi_(event)">
             <div class="work-detail-header">
@@ -2279,18 +2182,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
 
         <div id="page-tiket" class="tab-page">
             <h3 class="section-title">Daftar Tiket SLA (Pekerjaan)</h3>
-            <section id="pengajuan-tiket" aria-label="Pengajuan Tiket" hidden>
-                <div class="pt-bar">
-                    <div><h4>Pengajuan Tiket</h4><small id="pt-ringkasan" aria-live="polite"></small></div>
-                    <button type="button" class="pt-secondary" id="pt-muat">Muat ulang</button>
-                    <button type="button" class="pt-primary" id="pt-baru" hidden>Ajukan Tiket</button>
-                </div>
-                <div id="pt-menunggu"></div>
-                <details id="pt-riwayat" hidden>
-                    <summary>Riwayat keputusan · 90 hari terakhir</summary>
-                    <div id="pt-selesai"></div>
-                </details>
-            </section>
             <div id="ticket-period-section" style="background: var(--theme-surface, #ffffff); padding:15px; border-radius:12px; border: 1px solid var(--border); margin-bottom:15px; display:flex; flex-direction:column; gap:10px; box-shadow:0 4px 10px rgba(0,0,0,0.03);">
                 <div>
                     <div style="font-weight:600; color: var(--text-main); font-size:14px;">Periode Riwayat Tiket</div>
@@ -4576,8 +4467,12 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
             return role === 'admin' || role === 'admin_raha';
         }
 
-        function kepalaTeknisiKendariAktif_() {
-            return !!penggunaAktif?.KepalaTeknisiKendari && rolePengguna() === 'teknisi' && cabangAktif === 'Kendari';
+        function kepalaTeknisiKendariAktif_(user = penggunaAktif) {
+            return user?.KepalaTeknisiKendari === true && rolePengguna(user) === 'teknisi' && cabangAktif === 'Kendari';
+        }
+
+        function bolehKelolaInputSLA_(user = penggunaAktif) {
+            return ['admin', 'admin_raha', 'manager'].includes(rolePengguna(user));
         }
 
         function tiketTeknisiSendiri_(ticket) {
@@ -4733,7 +4628,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
         }
 
         function bersihkanDataCabangDiMemori() {
-            if (typeof PengajuanTiket !== 'undefined') PengajuanTiket.pindahTab(null);
             if (typeof WorkspaceMedia !== 'undefined') WorkspaceMedia.clear();
             const pratinjauBA = document.getElementById('ba-preview-dialog');
             if (pratinjauBA?.open) {
@@ -4828,7 +4722,7 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
             if (role === 'logistik') return ['tiket', 'user'].includes(tab);
             if (['dashboard', 'tiket', 'user'].includes(tab)) return true;
             if (tab === 'klien') return ['admin', 'admin_raha', 'manager', 'direktur'].includes(role);
-            if (tab === 'input') return ['admin', 'admin_raha', 'manager'].includes(role);
+            if (tab === 'input') return bolehKelolaInputSLA_(user) || kepalaTeknisiKendariAktif_(user);
             if (tab === 'garansi') return ['admin', 'admin_raha', 'manager', 'direktur'].includes(role);
             if (tab === 'penjualan') return ['admin', 'admin_raha', 'manager', 'direktur', 'sales'].includes(role);
             if (tab === 'prospek') return ['admin', 'manager', 'direktur', 'sales'].includes(role);
@@ -6586,7 +6480,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                 return;
             }
             currentTabId = tabId;
-            if (typeof PengajuanTiket !== 'undefined') PengajuanTiket.pindahTab(tabId);
             document.querySelectorAll('.tab-page').forEach(el => el.style.display = 'none');
             document.querySelectorAll('.nav-btn').forEach(el => {
                 el.classList.remove('active');
@@ -6597,9 +6490,9 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
             navAktif.classList.add('active');
             navAktif.setAttribute('aria-current', 'page');
 
-            if(tabId === 'input' && !modeEditTiket) {
+            if (tabId === 'input' && (!modeEditTiket || kepalaTeknisiKendariAktif_())) {
                 batalEditTiket();
-                setTimeout(resizeCanvasInput, 100);
+                if (kepalaTeknisiKendariAktif_()) switchInputTab('sla');
             }
             if(tabId === 'user') {
                 if (penggunaAktif && penggunaAktif.Role === 'admin') {
@@ -6625,7 +6518,24 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
             filterDashboard();
         }
 
+        function sinkronkanPeranDanMenuInput_() {
+            const kepala = kepalaTeknisiKendariAktif_();
+            const namaTampil = penggunaAktif['Nama Asli'] || 'User';
+            const roleTampil = kepala
+                ? 'KEPALA TEKNISI SLA KENDARI' : String(penggunaAktif.Role || '').toUpperCase();
+            document.getElementById('nama-login').innerText = penggunaAktif.PeranGanda
+                ? `${namaTampil} · Peran aktif ${roleTampil}` : `${namaTampil} (${roleTampil})`;
+
+            const tombol = document.getElementById('nav-input');
+            const diizinkan = penggunaBolehTabSLA_('input');
+            tombol.style.display = diizinkan ? 'flex' : 'none';
+            tombol.querySelector('.text').textContent = kepala ? 'Input Tiket' : 'Input';
+            document.getElementById('input-segment').style.display = bolehKelolaInputSLA_() ? '' : 'none';
+            if (!diizinkan && currentTabId === 'input') switchTab('tiket');
+        }
+
         function switchInputTab(type) {
+            if (!penggunaBolehTabSLA_('input') || (type !== 'sla' && !bolehKelolaInputSLA_())) return;
             document.getElementById('btn-input-sla').classList.remove('active'); document.getElementById('btn-input-sls').classList.remove('active'); document.getElementById('form-input-sla-container').style.display = 'none'; document.getElementById('form-input-sls-container').style.display = 'none';
             if(type === 'sla') {
                 document.getElementById('btn-input-sla').classList.add('active'); document.getElementById('form-input-sla-container').style.display = 'block';
@@ -6859,6 +6769,7 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                 } else {
                     if (!isSilentRefresh) { masukKeAplikasi(); }
                     else {
+                        sinkronkanPeranDanMenuInput_();
                         renderDashboard(); renderTickets(); renderPenjualan(); renderProspek(); renderKlien(); renderGaransi(); renderTabelUser();
                         let inputWAKlienAktif = document.getElementById('input-wa-klien');
                         if (inputWAKlienAktif) tampilkanInfoKlienCRM_(inputWAKlienAktif.value);
@@ -7177,15 +7088,10 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                 if (tombolLaporBug) tombolLaporBug.style.display = roleAktif === 'logistik' ? 'none' : ''; 
                 document.getElementById('btn-kembali-lobby').style.display = punyaAksesLobby() ? 'inline-flex' : 'none';
 
-                let namaTampil = penggunaAktif['Nama Asli'] || 'User';
-                let roleTampil = kepalaTeknisiKendariAktif_()
-                    ? 'KEPALA TEKNISI SLA KENDARI' : String(penggunaAktif.Role || '').toUpperCase();
-                document.getElementById('nama-login').innerText = penggunaAktif.PeranGanda
-                    ? `${namaTampil} · Peran aktif ${roleTampil}` : `${namaTampil} (${roleTampil})`;
-
                 document.getElementById('nav-user').style.display = 'flex';
                 document.getElementById('nav-garansi').style.display = 'flex';
                 document.getElementById('nav-klien').style.display = punyaAksesCRM_() ? 'flex' : 'none';
+                sinkronkanPeranDanMenuInput_();
 
                 if (roleAdalahAdminOperasional_(roleAktif) || roleAktif === 'manager') {
                     document.getElementById('btn-tambah-garansi').style.display = 'block';
@@ -7196,7 +7102,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                     document.getElementById('nav-tiket').style.display = 'flex';
                     document.getElementById('nav-penjualan').style.display = 'flex';
                     document.getElementById('nav-prospek').style.display = 'flex';
-                    document.getElementById('nav-input').style.display = 'flex';
                     document.getElementById('dash-segment').style.display = 'flex'; switchDashTab('sales');
                     document.getElementById('div-prospek-sales').style.display = 'block';
                     document.getElementById('btn-tambah-prospek').style.display = 'block';
@@ -7208,7 +7113,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                     document.getElementById('nav-garansi').style.display = 'flex';
                     document.getElementById('nav-user').style.display = 'flex';
                     document.getElementById('nav-prospek').style.display = 'none';
-                    document.getElementById('nav-input').style.display = 'flex';
                     document.getElementById('dash-segment').style.display = 'flex';
                     document.getElementById('div-prospek-sales').style.display = 'none';
                     document.getElementById('btn-tambah-prospek').style.display = 'none';
@@ -7219,7 +7123,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                     document.getElementById('nav-tiket').style.display = 'flex';
                     document.getElementById('nav-penjualan').style.display = 'flex';
                     document.getElementById('nav-prospek').style.display = 'flex';
-                    document.getElementById('nav-input').style.display = 'none';
                     document.getElementById('dash-segment').style.display = 'flex'; switchDashTab('sales');
                     document.getElementById('div-prospek-sales').style.display = 'none';
                     document.getElementById('btn-tambah-prospek').style.display = 'none';
@@ -7229,7 +7132,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                     document.getElementById('nav-tiket').style.display = 'flex';
                     document.getElementById('nav-penjualan').style.display = 'flex';
                     document.getElementById('nav-prospek').style.display = 'flex';
-                    document.getElementById('nav-input').style.display = 'flex';
                     document.getElementById('dash-segment').style.display = 'flex'; switchDashTab('sales');
                     document.getElementById('div-prospek-sales').style.display = 'block';
                     document.getElementById('btn-tambah-prospek').style.display = 'block';
@@ -7240,7 +7142,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                     document.getElementById('nav-tiket').style.display = 'flex';
                     document.getElementById('nav-penjualan').style.display = 'flex';
                     document.getElementById('nav-prospek').style.display = 'flex';
-                    document.getElementById('nav-input').style.display = 'none';
                     document.getElementById('dash-segment').style.display = 'none';
                     document.getElementById('dash-tek-content').style.display = 'none'; document.getElementById('dash-sales-content').style.display = 'block';
                     document.getElementById('div-prospek-sales').style.display = 'none';
@@ -7252,7 +7153,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                     document.getElementById('nav-tiket').style.display = 'flex';
                     document.getElementById('nav-penjualan').style.display = 'none';
                     document.getElementById('nav-prospek').style.display = 'none';
-                    document.getElementById('nav-input').style.display = 'none';
                     document.getElementById('dash-segment').style.display = 'none';
                     document.getElementById('dash-sales-content').style.display = 'none'; document.getElementById('dash-tek-content').style.display = 'block';
                     document.getElementById('btn-tambah-prospek').style.display = 'none';
@@ -8990,7 +8890,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
         }
 
         function renderTickets() {
-            if (typeof PengajuanTiket !== 'undefined') PengajuanTiket.sinkronkanAkses();
             if (typeof perbaruiAksesTugasPembayaran_ === 'function') perbaruiAksesTugasPembayaran_();
             const container = document.getElementById('ticket-container');
             const konteksRiwayat = JSON.stringify([penggunaAktif?.Username, rolePengguna(), cabangAktif]);
@@ -11133,8 +11032,10 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
 
         async function submitData(e, type) {
             e.preventDefault();
-            if (type === 'sla' && !modeEditTiket && !['admin','admin_raha','manager'].includes(rolePengguna())) {
-                showToast('Akun ini tidak dapat membuat tiket langsung.', 'warning');
+            const diizinkan = type === 'sla' && !modeEditTiket
+                ? penggunaBolehTabSLA_('input') : bolehKelolaInputSLA_();
+            if (!diizinkan) {
+                showToast('Anda tidak memiliki akses untuk menyimpan data ini.', 'warning');
                 return;
             }
             let btnID = type === 'sla' ? 'btn-submit-edit' : 'btn-submit-sls';
@@ -11171,6 +11072,7 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
 
                     let successCount = 0;
                     let notifikasiTiketGagal = false;
+                    const notifOlehServer = kepalaTeknisiKendariAktif_();
                     let kontakKepalaTeknisi;
                     const waKlien = document.getElementById('input-wa-klien')?.value || '';
                     document.getElementById('loading').style.display = 'block';
@@ -11281,14 +11183,16 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                             };
                             const hasil = await callSupabase('tiket', 'POST', tiketBaru);
                             pastikanHasilMutasiSupabase_(hasil, `Tiket ${currentId}`);
-                            const tiketTersimpan = hasil[0];
-                            const pesanTeknisi = pesanWAPenugasanTiket_(tiketTersimpan);
-                            const hasilNotifTeknisi = await kirimNotifWAInternal(teknisiFinal, pesanTeknisi);
-                            if (hasilNotifTeknisi.gagal > 0) notifikasiTiketGagal = true;
-                            if (waKlien) {
-                                kontakKepalaTeknisi ??= await kontakKepalaTeknisiUntukTiket_(tiketTersimpan);
-                                const hasilNotifKlien = await kirimNotifWAEksternal(waKlien, pesanWAPendaftaranTiket_(tiketTersimpan, kontakKepalaTeknisi));
-                                if (hasilNotifKlien.gagal > 0) notifikasiTiketGagal = true;
+                            if (!notifOlehServer) {
+                                const tiketTersimpan = hasil[0];
+                                const pesanTeknisi = pesanWAPenugasanTiket_(tiketTersimpan);
+                                const hasilNotifTeknisi = await kirimNotifWAInternal(teknisiFinal, pesanTeknisi);
+                                if (hasilNotifTeknisi.gagal > 0) notifikasiTiketGagal = true;
+                                if (waKlien) {
+                                    kontakKepalaTeknisi ??= await kontakKepalaTeknisiUntukTiket_(tiketTersimpan);
+                                    const hasilNotifKlien = await kirimNotifWAEksternal(waKlien, pesanWAPendaftaranTiket_(tiketTersimpan, kontakKepalaTeknisi));
+                                    if (hasilNotifKlien.gagal > 0) notifikasiTiketGagal = true;
+                                }
                             }
                         }
 
@@ -11381,6 +11285,7 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
             }
         }
         function aktifkanEditTiket(idTiket) {
+            if (!bolehKelolaInputSLA_()) return;
             const t = (globalTickets || []).find(x => x && x['ID Tiket'] === idTiket); if(!t) return;
             modeEditTiket = true; switchTab('input'); switchInputTab('sla');
             aturFormJadwalTiket_();
@@ -13206,8 +13111,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
 <script src="invoice-reminder.js?v=20261204-initial-message"></script>
 <script src="invoice-followups.js?v=20261120"></script>
 <script src="ticket-admin-whatsapp.js?v=20261219-peran"></script>
-<link rel="stylesheet" href="ticket-requests.css?v=20261217-perangkat-lokasi">
-<script src="ticket-requests.js?v=20261219-peran"></script>
 <link rel="stylesheet" href="serial-device.css?v=20261209-kelengkapan">
 <script src="serial-device.js?v=20261209-kelengkapan"></script>
 <link rel="stylesheet" href="installation-location.css?v=20261105">
