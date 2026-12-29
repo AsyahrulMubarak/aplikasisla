@@ -33,13 +33,14 @@ function harness() {
   });
   const context = vm.createContext({
     Date: FixedDate, URL, console, navigator: { onLine: true },
-    SUPABASE_URL: 'https://project.supabase.co', TRACKING_ADMIN_DEFAULT_: '6281111111111',
+    SUPABASE_URL: 'https://project.supabase.co',
     currentTrackTicket: 'TEST-TICKET', currentTrackVerificationKey_: 'fixture-tracking-session',
     trackingPublikSedangMuat_: false, trackingGaransiHtml_: '',
     globalTickets: [], globalGaransi: [],
     document: { getElementById(id) { return elements[id] ||= element(); }, createElement: element },
     tetapkanHtmlAman_(element, value) { element.innerHTML = value; }
   });
+  vm.runInContext(html.match(/const TRACKING_ADMIN_DEFAULT_ = '[0-9]+';/)[0], context);
   const functions = [
     'hariMengendapWita_', 'penitipanGaransi_', 'peringatanPenitipanGaransi_', 'statusGaransiEfektif_', 'terapkanHasilTrackingPublik_',
     'tampilkanDataPelacakanKlien', 'parseSafeDate', 'amanTeks_', 'formatWaktuTracking_', 'linkAdminTracking_',
@@ -60,6 +61,20 @@ function harness() {
     return elements['track-warranties']?.innerHTML || '';
   }, elements };
 }
+
+test('unverified tracking and missing admin details use the public WhatsApp for ticket questions', () => {
+  const { context, elements, render } = harness();
+  const check = href => {
+    const link = new URL(href);
+    assert.equal(link.origin, 'https://wa.me');
+    assert.equal(link.pathname, '/6285190682025');
+    assert.equal(link.searchParams.get('text'), 'Halo Admin Alfacom, saya ingin menanyakan status tiket TEST-TICKET. Terima kasih.');
+  };
+  check(context.linkAdminTracking_());
+  check(context.linkAdminTracking_({'Kontak Admin': {phone: 'invalid'}}));
+  render([]);
+  check(elements['track-admin-link'].href);
+});
 
 test('all inline scripts retain valid JavaScript syntax', () => {
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match => match[1]).filter(script => script.trim());

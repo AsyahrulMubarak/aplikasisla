@@ -129,6 +129,19 @@ test('public document is signed on demand for a session bound to the current Wha
   assert.equal(signs,1);
 });
 
+test('verified Kendari tracking returns the public admin WhatsApp separately from the technician',async()=>{
+  const c=harness();
+  c.rest=async table=>{
+    if(table==='rpc/sla_kontak_kepala_teknisi_tiket')return '6281111111111';
+    if(table.startsWith('rpc/'))return true;
+    return table==='tiket'||table==='sla_tracking_phone_challenges'?[ticket]:[];
+  };
+  const response=await c.handle(request({...verifiedClaim,action:'trackTicketPublic'}));
+  assert.equal(response.status,200);
+  const [result]=(await response.json()).tickets;
+  assert.deepEqual(result.kontak_admin,{phone:'6285190682025',label:'Admin Alfacom'});
+  assert.equal(result.kontak_kepala_teknisi,'6281111111111');
+});
 test('document storage failure leaves tracking status and branch contact available',async()=>{
   const c=harness();
   let branchContactAvailable=true;
@@ -152,7 +165,7 @@ test('document storage failure leaves tracking status and branch contact availab
   branchContactAvailable=false;
   const fallback=await c.handle(request({...body,action:'trackTicketPublic'}));
   assert.equal(fallback.status,200);
-  assert.equal((await fallback.json()).tickets[0].kontak_admin.label,'Admin Alfacom');
+  assert.deepEqual((await fallback.json()).tickets[0].kontak_admin,{phone:'6285190682025',label:'Admin Alfacom'});
 });
 test('incorrect identity and missing ticket share a response and never sign documents',async()=>{
   const c=harness();let found=true,signs=0;
