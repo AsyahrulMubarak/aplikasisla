@@ -24,7 +24,8 @@ const manual = d => [record(d,'13:30:00','Koreksi - Absen Masuk','Koreksi Manual
   record(d,'17:00:00','Koreksi - Absen Keluar','Koreksi Manual')];
 
 // Exercise the actual API projection and the slip's column mapping together.
-async function slip(leaves, rows, {period = '2026-12', now = '2027-01-31T23:00:00+08:00', outside = ''} = {}) {
+async function slip(leaves, rows, {period = '2026-12', now = '2027-01-31T23:00:00+08:00', outside = '',
+  role = 'admin', branch = 'Kendari', holidays = ''} = {}) {
   class Clock extends Date { constructor(...args) { super(...(args.length ? args : [now])); } }
   const api = vm.createContext({Date: Clock, Intl, Deno: {env: {get() {}}, serve() {}}});
   vm.runInContext(edge, api);
@@ -38,8 +39,8 @@ async function slip(leaves, rows, {period = '2026-12', now = '2027-01-31T23:00:0
   const ctx = vm.createContext({
     Date: Clock, globalAbsen: attendance, globalTickets: [], formatRp: n => 'Rp ' + Math.round(n),
     globalUsers: [{'Nama Asli': nama, 'Gaji Pokok': 2700000, 'Bonus Tambahan': 'Bonus Disiplin=300000',
-      Role: 'admin', Hak_Akses_Cabang: 'Kendari'}],
-    ambilVariabelPayroll: () => ({luarKota: outside, fee: 0, kasbon: 0})
+      Role: role, Hak_Akses_Cabang: branch}],
+    ambilVariabelPayroll: () => ({luarKota: outside, liburTambahan: holidays, fee: 0, kasbon: 0})
   });
   vm.runInContext(payroll, ctx);
   const result = ctx.kalkulasiGajiPegawai(nama, period, 27);
@@ -91,8 +92,31 @@ test('Perangkat di luar WITA tetap membaca waktu kerja dan batas kembali dalam W
     const d = '2026-12-18';
     const {cells} = await slip([leave('2026-12-16'), leave('2026-12-28')], returned(d,'13:30:01'));
     assert.deepEqual(cells(d).slice(1,6), ['08:00','-','13:30:01','17:00:00','09:00:00']);
-    assert.match(cells('2026-12-28')[7], /Kuota Habis/);
+    // Kembali setelah 13.30 menggunakan jatah pagi ketiga, menyisakan jatah siang.
+    assert.deepEqual(cells('2026-12-28').slice(1,6), ['-','-','13:30','17:00','03:30:00']);
   } finally { process.env.TZ = zone; }
+});
+
+test('Sakit pagi dengan absen siang dan keluar asli menyisakan satu sesi siang untuk sakit berikutnya', async () => {
+  const {cells, result} = await slip([
+    leave('2026-12-16','Sakit','08:11:12'), leave('2026-12-17','Sakit','08:10:33'),
+    leave('2026-12-28','Sakit','13:57:14')
+  ], [
+    ...returned('2026-12-16','14:16:10','17:53:27'),
+    ...returned('2026-12-18','08:40:33','17:02:45'),
+    ...returned('2026-12-31','08:04:08')
+  ]);
+  assert.deepEqual(cells('2026-12-16').slice(1,6), ['08:00','-','14:16:10','17:53:27','09:53:27']);
+  assert.match(cells('2026-12-16')[8], /00:53:27.*4454/);
+  for (const day of ['17','28'])
+    assert.deepEqual(cells('2026-12-'+day).slice(1,6), ['08:00','-','13:30','17:00','09:00:00']);
+  const partial = cells('2026-12-29');
+  assert.deepEqual(partial.slice(1,7), ['-','-','13:30','17:00','03:30:00','Rp 38889']);
+  assert.doesNotMatch(partial[7], /Kuota Habis|Alpa|Lupa/);
+  assert.deepEqual(partial.slice(8), ['+ Rp 0','- Rp 0']);
+  assert.deepEqual(cells('2026-12-30').slice(1,7), ['-','-','-','-','-','-']);
+  assert.match(cells('2026-12-30')[7], /Kuota Habis/);
+  assert.equal(result.countTelatPagi, 0);
 });
 
 test('Masuk sebelum sakit tidak ditimpa autofill saat kembali siang', async () => {
@@ -100,6 +124,33 @@ test('Masuk sebelum sakit tidak ditimpa autofill saat kembali siang', async () =
   const {cells} = await slip([leave(d,'Sakit','09:10:00')],
     [record(d,'08:15:00','Masuk'), ...returned(d,'13:00:00')]);
   assert.deepEqual(cells(d).slice(1,6), ['08:15:00','09:10:00','13:00:00','17:00:00','08:45:00']);
+});
+
+test('Tiga kali sakit pagi menyisakan tiga sesi siang. Hari libur dan pengajuan ganda tidak mengurangi jatah lagi', async () => {
+  const days = ['01','02','03'].map(d => '2026-12-' + d);
+  const leaves = [...days.map(d => leave(d)), leave('2026-12-04'), leave('2026-12-05')];
+  const rows = days.flatMap(d => returned(d,'13:30:00'));
+  const {cells} = await slip(leaves, rows, {holidays:'7'});
+  for (const day of ['04','05','08']) {
+    assert.deepEqual(cells('2026-12-'+day).slice(1,6), ['-','-','13:30','17:00','03:30:00']);
+  }
+  for (const day of ['06','07','09']) assert.equal(cells('2026-12-'+day)[5], '-');
+  assert.match(cells('2026-12-09')[7], /Kuota Habis/);
+});
+
+test('Sisa siang mengikuti jam selesai teknisi Raha dan tidak menghasilkan lembur', async () => {
+  const {cells} = await slip([leave('2026-12-01'),leave('2026-12-02')],
+    returned('2026-12-01','13:00:00','20:00:00'), {role:'teknisi', branch:'Raha'});
+  const day = cells('2026-12-04');
+  assert.deepEqual(day.slice(1,7), ['-','-','13:30','20:00','06:30:00','Rp 54167']);
+  assert.deepEqual(day.slice(8), ['+ Rp 0','- Rp 0']);
+  assert.match(cells('2026-12-05')[7], /Kuota Habis/);
+});
+
+test('Sakit setelah bekerja menyisakan jatah pagi tanpa memberikan jam pulang tambahan', async () => {
+  const {cells} = await slip([leave('2026-12-01','Sakit','13:30:00')], [record('2026-12-01','08:00:00','Masuk')]);
+  assert.deepEqual(cells('2026-12-04').slice(1,7), ['08:00','-','-','-','05:30:00','Rp 61111']);
+  assert.match(cells('2026-12-05')[7], /Kuota Habis/);
 });
 
 test('Pengajuan baru yang berakhir sebelum 13.30 memakai kuota, hari keempat hanya membayar sesi fisik', async () => {
