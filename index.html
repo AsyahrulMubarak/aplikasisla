@@ -11072,7 +11072,6 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
 
                     let successCount = 0;
                     let notifikasiTiketGagal = false;
-                    const notifOlehServer = kepalaTeknisiKendariAktif_();
                     let kontakKepalaTeknisi;
                     const waKlien = document.getElementById('input-wa-klien')?.value || '';
                     document.getElementById('loading').style.display = 'block';
@@ -11181,7 +11180,10 @@ body:has(#app-wrapper[style*="display: block"] #nav-dashboard[aria-current="page
                                 cabang: cabangForm,
                                 admin_sla: adminSlaSupabase_(cabangForm)
                             };
-                            const hasil = await callSupabase('tiket', 'POST', tiketBaru);
+                            // This endpoint queues both messages in the ticket transaction.
+                            const notifOlehServer = cabangForm === 'Kendari' &&
+                                (rolePengguna() === 'admin' || kepalaTeknisiKendariAktif_());
+                            const hasil = await callSupabase(notifOlehServer ? 'sla_input_tiket_kendari' : 'tiket', 'POST', tiketBaru);
                             pastikanHasilMutasiSupabase_(hasil, `Tiket ${currentId}`);
                             if (!notifOlehServer) {
                                 const tiketTersimpan = hasil[0];
