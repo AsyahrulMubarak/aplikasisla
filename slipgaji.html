@@ -70,6 +70,7 @@
         .payroll-payment-status { display: inline-block; border-radius: 20px; padding: 3px 8px; background: var(--theme-soft, #f6f8fc); color: var(--text-muted); font-weight: 700; }
         .payroll-payment-status[data-status="partial"] { background: var(--theme-tint-amber, #fff4d9); color: var(--theme-amber, #8d5b0b); }
         .payroll-payment-status[data-status="paid"] { background: var(--theme-tint-green, #eaf7ef); color: var(--theme-green, #15744e); }
+        .payroll-payment-status[data-status="overpaid"] { background: var(--theme-tint-red, #fef2f2); color: var(--theme-red, #b91c1c); }
         .payroll-payment-meta small { color: var(--text-muted); font-size: 12px; font-weight: 500; }
         .payroll-payment-action { min-height: 44px; padding: 8px 12px; border: 1px solid var(--theme-border-blue, #c9d9f5); border-radius: 9px; background: var(--surface); color: var(--theme-blue, #245bd2); font: inherit; font-weight: 700; cursor: pointer; }
         .payroll-payment-action:hover { background: var(--theme-tint-blue, #edf3ff); }
@@ -726,7 +727,7 @@
             <!-- AREA 2: DASHBOARD REKAPITULASI MASTER -->
             <div id="area-dashboard" style="display: none;">
                 <h3 style="color: var(--theme-teal, #0f766e); border-bottom: 2px solid #0f766e; padding-bottom:10px;">Master Rekapitulasi Gaji Karyawan</h3>
-                <p style="color: var(--text-muted);">Nama bank dan nomor rekening disimpan untuk semua bulan. Admin Kendari, Manager, dan Direktur dapat mencatat pembayaran melalui <strong>Tambah Pembayaran</strong>. Slip gaji terkunci saat pembayaran lunas.</p>
+                <p style="color: var(--text-muted);">Nama bank dan nomor rekening disimpan untuk semua bulan. Admin Kendari, Manager, dan Direktur dapat mencatat pembayaran melalui <strong>Tambah Pembayaran</strong>. Selama pembayaran masih sebagian, sisa gaji mengikuti slip terbaru dikurangi jumlah yang sudah dibayar. Slip terkunci setelah pelunasan tercatat.</p>
                 <p id="transfer-reset-info" hidden></p>
                 <section class="payroll-branch payroll-branch-kendari" aria-labelledby="rekap-kendari-title">
                     <div class="payroll-branch-heading"><h4 id="rekap-kendari-title">Cabang Kendari</h4><span id="rekap-kendari-count">0 pegawai</span></div>
@@ -1974,8 +1975,9 @@
             try {
                 if (!await tarikSemuaData(true, { bacaSaja: true })) return;
                 const adaPilihan = currentTab !== 'slip' || document.getElementById('pilih-pegawai').value;
-                if (adaPilihan && !await prosesData()) return;
+                if (adaPilihan && !await tampilkanDataPayroll_()) return;
                 showToast('Data slip gaji sudah disinkronkan.', 'success');
+                return true;
             } finally {
                 controls.forEach(element => { element.inert = false; });
                 button.textContent = 'Sinkronisasi';
@@ -2100,6 +2102,12 @@
         }
 
         async function prosesData() {
+            // Rekap memerlukan slip terbaru, termasuk perubahan dari sesi lain.
+            if (currentTab !== 'slip') return sinkronkanSlipGaji_();
+            return tampilkanDataPayroll_();
+        }
+
+        async function tampilkanDataPayroll_() {
             if (penyimpananRekeningPegawai_.size || penyimpananTransferGaji_.size || mutasiPembayaranBerjalan_) { showToast('Tunggu penyimpanan data payroll selesai.', 'warning'); return; }
             const periode = document.getElementById('pilih-bulan').value;
             const areaLama = document.getElementById(currentTab === 'slip' ? 'area-slip' : 'area-dashboard');
@@ -4045,14 +4053,22 @@
         }
 
         function hitungRingkasanBayarGaji_(konteks, catatan) {
-            const bersih = catatan?.gajiBersih ?? konteks.gajiBersih;
-            const dibayar = catatan?.lunasLama ? bersih : (catatan?.sudahDibayar ?? 0);
+            // Nominal saat pembayaran pertama hanya mengikat slip yang sudah dilunasi.
+            const lunasLama = catatan?.lunasLama || konteks.lunasLama;
+            const lunasTercatat = !!lunasLama || (catatan?.gajiBersih > 0 && catatan.sudahDibayar === catatan.gajiBersih);
+            const bersih = lunasTercatat && catatan?.gajiBersih != null
+                ? catatan.gajiBersih : konteks.gajiBersih;
+            const dibayar = lunasLama ? bersih : (catatan?.sudahDibayar ?? 0);
             const sisa = Math.max(0, bersih - dibayar);
-            const status = catatan?.lunasLama || (bersih > 0 && sisa === 0) ? 'paid' : dibayar > 0 ? 'partial' : 'unpaid';
-            return { bersih, dibayar, sisa, status };
+            const lebih = dibayar > 0 ? Math.max(0, dibayar - bersih) : 0;
+            let status = dibayar > 0 ? 'partial' : 'unpaid';
+            if (lunasTercatat || (bersih > 0 && sisa === 0)) status = 'paid';
+            if (lebih > 0) status = 'overpaid';
+            return { bersih, dibayar, sisa, lebih, status, lunasTercatat };
         }
 
         function labelStatusPembayaranGaji_(status) {
+            if (status === 'overpaid') return 'Lebih Bayar';
             return status === 'paid' ? 'Lunas' : status === 'partial' ? 'Dibayar Sebagian' : 'Belum Dibayar';
         }
 
@@ -4081,11 +4097,12 @@
                 const bayar = hitungRingkasanBayarGaji_(konteks, catatan);
                 badge.dataset.status = bayar.status;
                 badge.textContent = labelStatusPembayaranGaji_(bayar.status);
-                saldo.textContent = 'Sisa ' + formatRp(bayar.sisa);
+                saldo.textContent = bayar.lebih ? 'Kelebihan ' + formatRp(bayar.lebih) : 'Sisa ' + formatRp(bayar.sisa);
                 tombol.textContent = bayar.sisa > 0 ? 'Tambah Pembayaran' : 'Riwayat Pembayaran';
                 tombol.setAttribute('aria-label', tombol.textContent + ' ' + konteks.nama);
                 row.classList.toggle('payroll-transfer-paid', bayar.status === 'paid');
-                perbaruiTotal(catatan?.gajiBersih ?? gajiBersih);
+                // Pertahankan pecahan upah sampai total cabang dibulatkan.
+                perbaruiTotal(bayar.lunasTercatat && catatan.gajiBersih != null ? bayar.bersih : gajiBersih);
             };
             konteks.perbaruiBaris(sumber.data.get(konteks.username));
             tombol.addEventListener('click', () => bukaPembayaranGaji_(konteks));
@@ -4122,11 +4139,10 @@
             badge.dataset.status = bayar.status;
             badge.textContent = labelStatusPembayaranGaji_(bayar.status);
             paymentUi_('form').hidden = bayar.sisa <= 0;
-            paymentUi_('notice').textContent = data.gajiBersih === null && bayar.sisa > 0
-                ? 'Gaji bersih mengikuti slip saat ini. Nilai dikunci saat pembayaran pertama dicatat.'
-                : data.gajiBersih !== null && data.gajiBersih !== konteks.gajiBersih
-                    ? 'Perhitungan slip saat ini ' + formatRp(konteks.gajiBersih) + '. Sisa gaji memakai gaji bersih yang tercatat saat pembayaran pertama.'
-                    : '';
+            paymentUi_('notice').textContent = bayar.lebih
+                ? 'Pembayaran melebihi gaji bersih terbaru sebesar ' + formatRp(bayar.lebih) + '. Periksa slip dan riwayat pembayaran.'
+                : bayar.sisa > 0 ? 'Sisa gaji dihitung dari slip terbaru dikurangi pembayaran yang sudah tercatat.'
+                : bayar.bersih !== konteks.gajiBersih ? 'Gaji bersih mengikuti nilai saat pelunasan tercatat.' : '';
             const daftar = paymentUi_('history');
             daftar.replaceChildren();
             paymentUi_('history-message').textContent = konteks.lunasLama && data.gajiBersih === null
@@ -4176,7 +4192,7 @@
             }
             if (!catatan.lunasLama && kunciTransferPayroll_?.periode === konteks.periode) {
                 const permanen = kunciTransferPayroll_.usernamePermanen || [];
-                if (bayar.status === 'paid' && data.gajiBersih !== null) {
+                if (bayar.lunasTercatat) {
                     kunciTransferPayroll_.usernamePermanen = [...new Set([...permanen, konteks.username])];
                     kunciTransferPayroll_.usernameTerkunci = [...new Set([...kunciTransferPayroll_.usernameTerkunci, konteks.username])];
                     perbaruiKunciTransferAktif_();
@@ -4413,9 +4429,7 @@
                 const data = kalkulasiGajiPegawai(u['Nama Asli'], bulanTahun, hk);
                 if(data.countKehadiran > 0 || data.gajiPokok > 0) {
                     const group = kelompok[cabangRekapPayroll_(data.profil)];
-                    const catatan = ringkasanPembayaranGaji_?.periode === bulanTahun
-                        ? ringkasanPembayaranGaji_.data?.get(data.profil.Username) : null;
-                    let totalRekap = catatan?.gajiBersih ?? data.totalBersih;
+                    let totalRekap = data.totalBersih;
                     group.total += totalRekap; group.jumlah++; grandTotal += totalRekap;
                     const row = document.createElement('tr');
                     const values = [data.profil['Nama Asli'],String(data.profil.Role).toUpperCase(),data.countKehadiran + ' Hari',

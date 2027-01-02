@@ -953,7 +953,7 @@ async function salaryPayments(action,body,u) {
   const date=typeof tanggalBayar==='string' && /^\d{4}-\d{2}-\d{2}$/.test(tanggalBayar) ? new Date(tanggalBayar+'T00:00:00Z') : null;
   if (!date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0,10)!==tanggalBayar || tanggalBayar>day() ||
       !Number.isSafeInteger(nominal) || nominal<=0 || !Number.isSafeInteger(gajiBersih) || gajiBersih<=0 ||
-      !Number.isSafeInteger(sudahDibayar) || sudahDibayar<0 || sudahDibayar>gajiBersih ||
+      !Number.isSafeInteger(sudahDibayar) || sudahDibayar<0 || nominal>gajiBersih-sudahDibayar ||
       !['transfer','tunai'].includes(metode) || typeof referensi!=='string' || referensi.length>120) {
     throw new Error('Data pembayaran gaji tidak valid.');
   }
