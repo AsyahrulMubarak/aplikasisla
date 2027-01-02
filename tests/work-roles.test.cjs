@@ -64,7 +64,7 @@ before(async () => {
     create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     grant usage on schema sla_sales_private to authenticated, service_role;
     alter table tiket add column if not exists merk_mesin text, add column if not exists jenis_layanan text,
-      add column if not exists kelengkapan text[];
+      add column if not exists kelengkapan text[], add column if not exists jadwal_klien timestamptz;
     alter table garansi add column if not exists tiket_klaim_garansi text, add column if not exists status text;
     alter table users add column username_login text;
     alter table users enable row level security;
@@ -165,6 +165,7 @@ before(async () => {
       ('pengajuan-tiket:klien:lama','Kendari','628000000000','Tiket terdaftar','client_notification');
   `);
   await db.exec(migration('20261229040712_input_tiket_kepala_teknisi.sql'));
+  await db.exec(migration('20270102084243_notifikasi_tiket_kendari.sql'));
 });
 
 after(async () => { await fixture?.db.close(); });
@@ -667,6 +668,78 @@ test('Kepala Teknisi creates Kendari tickets directly without approval or sales 
     [{nama_pengaju:'Pengaju lama', status:'Menunggu'}]);
 });
 
+test('Kendari intake queues the same technician and client messages for Admin and Kepala Teknisi', async () => {
+  const { db, ids } = fixture;
+  await db.query("insert into sla_account_private.kepala_teknisi values ('Kendari',$1) on conflict do nothing", [ids.tech]);
+  await db.exec(`
+    update users set no_wa='08000000001' where username='tech';
+    update users set no_wa='08000000009' where username='admin';
+    update users set no_wa='08000000008',cabang='Raha',hak_akses_cabang='Raha' where username='tech2';
+    insert into users(username,username_login,auth_id,role,nama_asli,cabang,hak_akses_cabang,no_wa)
+      values('tech-qa','tech-qa',gen_random_uuid(),'teknisi','Teknisi QA','Kendari','Kendari','08000000003');`);
+  const [admin,head,other,manager] = await Promise.all([ids.admin,ids.tech,ids.tech2,ids.manager].map(newSession));
+  const templates = vm.createContext({});
+  vm.runInContext(fs.readFileSync(path.join(root,'ticket-admin-whatsapp.js'),'utf8'), templates);
+  const save = (user, id, {technicians = 'Teknisi A, Teknisi QA, Teknisi A', client = '+62 800-0000-002',
+    service = 'instalasi', work = 'Pasang jaringan', accessories = ['Tas', 'Kabel'],
+    appointment = '2027-01-05T05:30:00Z', branch = 'Kendari', legacy = false} = {}) => {
+    const table = legacy ? 'tiket' : 'sla_input_tiket_kendari';
+    return asUser(user, '/'+table, `insert into ${table}(id_tiket,cabang,status,teknisi,no_wa_klien,
+      klien_lokasi,jenis_layanan,jenis_pekerjaan,kelengkapan,merk_mesin,serial_number,jadwal_klien,
+      sales,target_sla_jam,target_sla_respon_jam)
+      values($1,$2,'Menunggu',$3,$4,'Kantor QA',$5,$6,$7,'Mesin  QA',$8,$9,'Sales Uji','24',1.50)
+      returning to_jsonb(${table}.*) ticket`,[id,branch,technicians,client,service,work,accessories,'SN-'+id,appointment]);
+  };
+  const messages = async id => (await db.query(`select actor,phone,kind,message,guard from sla_ops_outbox
+    where strpos(message,$1)>0 and state='pending' order by phone`,[id])).rows;
+  const contact = {nama:'Teknisi A',nomor:'628000000001'};
+  for (const [user,actor,start] of [[admin,'admin',5100],[head,'tech',5200]]) {
+    for (const [i,inputs] of [{},{service:'perbaikan',work:'Mati total\n#Kelengkapan: Adaptor',accessories:null,appointment:null}].entries()) {
+      const id = 'TKT-'+(start+i);
+      const ticket = (await save(user,id,inputs)).rows[0].ticket;
+      const queued = await messages(id);
+      assert.deepEqual(queued.map(m=>[m.actor,m.phone,m.kind]), [
+        [actor,'628000000001','kepala_teknisi_penugasan'], [actor,'628000000002','client_notification'],
+        [actor,'628000000003','kepala_teknisi_penugasan']
+      ]);
+      // Compare with the former Admin text, including the separate accessories field.
+      if (ticket.kelengkapan) ticket.jenis_pekerjaan += '\n#Kelengkapan: '+ticket.kelengkapan.join(', ');
+      assert.equal(queued[0].message, templates.pesanWAPenugasanTiket_(ticket));
+      assert.equal(queued[2].message, queued[0].message);
+      assert.equal(queued[1].message, templates.pesanWAPendaftaranTiket_(ticket,contact));
+      assert.deepEqual(queued[1].guard, {table:'tiket',id,expected:{no_wa_klien:ticket.no_wa_klien}});
+      assert.doesNotMatch(queued[1].message,/Sales Uji|Target respons|Janji klien|Kantor QA/);
+      assert.doesNotMatch(queued[0].message,/wa\.me|\?track=/);
+    }
+    const unassigned = 'TKT-'+(start+2);
+    await save(user,unassigned,{technicians:'Belum Ditugaskan'});
+    assert.deepEqual((await messages(unassigned)).map(m=>m.phone), ['628000000002']);
+    const internal = 'TKT-'+(start+3);
+    await save(user,internal,{technicians:'Teknisi A, Teknisi B, Admin',client:'-'});
+    assert.deepEqual((await messages(internal)).map(m=>m.phone), ['628000000001']);
+  }
+  await save(admin,'TKT-5300',{legacy:true});
+  assert.deepEqual(await messages('TKT-5300'),[]); // existing Admin tabs still relay
+  await assert.rejects(save(head,'TKT-5301',{branch:'Raha'}), /row-level security|check option/);
+  await assert.rejects(save(other,'TKT-5302'), /row-level security|check option/);
+  await assert.rejects(save(manager,'TKT-5303'), /row-level security|check option/);
+  await assert.rejects(asUser(admin,'/sla_input_tiket_kendari', "delete from sla_input_tiket_kendari where id_tiket='TKT-5100'"), /permission denied/);
+  await save(head,'TKT-5304',{work:'Uji '.repeat(1800)});
+  const long = await messages('TKT-5304');
+  assert.equal(long.length,3);
+  assert.ok(long.every(m=>Array.from(m.message).length===6000));
+  assert.match(long[1].message,/\?track=TKT-5304[\s\S]*https:\/\/wa.me\/628000000001$/);
+  assert.match(long[0].message,/Target pengerjaan[\s\S]*https:\/\/aplikasisla.vercel.app\/$/);
+
+  const request = crypto.randomUUID();
+  for (let i=0; i<2; i++) {
+    await asService(`select sla_account_private.kepala_notif_penugasan(t,'Teknisi A',$1,'tech')
+      from tiket t where id_tiket='TKT-5100'`,[request]);
+  }
+  const replacements = (await messages('TKT-5100')).filter(m=>m.message.includes('TUGAS PENGGANTI'));
+  assert.deepEqual(replacements.map(m=>m.phone),['628000000003']);
+});
+
 test('Mobile Edit Profil checks, saves and removes the second role through the profile service', {skip: process.env.SLA_BROWSER_TESTS !== '1'}, async () => {
   const { chromium } = require('playwright');
   const browser = await chromium.launch({channel:'chrome',headless:true});
@@ -945,6 +1018,11 @@ test('Mobile Kepala Teknisi opens only Input Tiket and saves directly after an a
       cabangAktif = 'Kendari';
       penggunaAktif = {Role:'admin', Username:'admin', Hak_Akses_Cabang:'Kendari', 'Nama Asli':'Admin'};
       window.writes = [];
+      window.relay = [];
+      kirimNotifWAInternal = kirimNotifWAEksternal = async (...args) => {
+        window.relay.push(args);
+        return {terkirim:1,gagal:0};
+      };
       window.head = true;
       callSupabase = async (endpoint, method, data) => {
         if (endpoint === 'rpc/sla_kepala_teknisi_context') return window.head;
@@ -958,6 +1036,21 @@ test('Mobile Kepala Teknisi opens only Input Tiket and saves directly after an a
       mulaiRealtimeSLA_ = async () => {};
       bukaAplikasiSLA();
     });
+    const saveTicket = async () => {
+      await page.locator('#input-sla-respon').fill('1');
+      await page.locator('#input-sla').fill('24');
+      await page.locator('#input-klien').fill('Klien uji Kendari');
+      await page.locator('#input-wa-klien').fill('628000000002');
+      await page.locator('.input-jenis-layanan-tiket').selectOption('instalasi');
+      await page.locator('.input-pekerjaan-multi').fill('Pasang jaringan');
+      await page.locator('.input-koordinat-pemasangan').fill('-4.01, 122.5');
+      await page.locator('#btn-submit-edit').click();
+      await page.locator('#page-tiket').waitFor();
+    };
+    await page.locator('#nav-input').click();
+    await saveTicket();
+    assert.deepEqual(await page.evaluate(() => window.writes.map(w => w.endpoint)), ['sla_input_tiket_kendari']);
+    await page.evaluate(() => { window.writes = []; });
     await page.locator('#nav-input').click();
     await page.locator('#btn-input-sls').click();
     assert(await page.locator('#form-sls').isVisible());
@@ -980,17 +1073,10 @@ test('Mobile Kepala Teknisi opens only Input Tiket and saves directly after an a
       await submitData(new Event('submit'), 'sls');
     });
     assert.equal(await page.locator('#form-sls').isVisible(),false);
-    await page.locator('#input-sla-respon').fill('1');
-    await page.locator('#input-sla').fill('24');
-    await page.locator('#input-klien').fill('Klien uji Kendari');
-    await page.locator('#input-wa-klien').fill('628000000002');
-    await page.locator('.input-jenis-layanan-tiket').selectOption('instalasi');
-    await page.locator('.input-pekerjaan-multi').fill('Pasang jaringan');
-    await page.locator('.input-koordinat-pemasangan').fill('-4.01, 122.5');
-    await page.locator('#btn-submit-edit').click();
-    await page.locator('#page-tiket').waitFor();
+    await saveTicket();
     const writes = await page.evaluate(() => window.writes);
-    assert.deepEqual(writes.map(w => w.endpoint), ['tiket']);
+    assert.deepEqual(writes.map(w => w.endpoint), ['sla_input_tiket_kendari']);
+    assert.deepEqual(await page.evaluate(() => window.relay), []);
     const ticket = writes[0].data;
     assert.deepEqual([ticket.cabang,ticket.status,ticket.jenis_pekerjaan,ticket.lokasi_pemasangan_latitude],
       ['Kendari','Menunggu','Pasang jaringan',-4.01]);
